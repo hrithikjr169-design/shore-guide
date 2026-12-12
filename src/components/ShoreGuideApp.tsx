@@ -358,11 +358,10 @@ export function ShoreGuideApp() {
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-3 py-2 rounded-full text-xs sm:text-[13px] flex items-center gap-1.5 transition-all ${
-                          isActive
+                        className={`px-3 py-2 rounded-full text-xs sm:text-[13px] flex items-center gap-1.5 transition-all ${isActive
                             ? "bg-white/15 text-white font-semibold"
                             : "text-white/65 hover:text-white hover:bg-white/5"
-                        }`}
+                          }`}
                       >
                         <Icon className="w-3.5 h-3.5 shrink-0" />
                         <span>{tab.label}</span>
@@ -489,17 +488,17 @@ export function ShoreGuideApp() {
                 <div className="text-center max-w-4xl mx-auto space-y-5">
                   <div className="nest-eyebrow inline-flex items-center gap-2">
                     <span>
-                      {"{ DEPT. OF ECE • CEM MUTTATHARA • PHASE 1 REPORT }"}
+                      {/* {"{ DEPT. OF ECE • CEM MUTTATHARA • PHASE 1 REPORT }"} */}
                     </span>
                     <span className="nest-cursor">_</span>
                   </div>
 
                   <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-medium leading-[0.98] tracking-tight text-white">
-                    More than just a shore beacon
+                    SHORE GUIDE
                   </h1>
 
                   <p className="nest-mono text-xs sm:text-sm text-white/80 max-w-2xl mx-auto leading-relaxed">
-                    Wearable ESP32 LoRa nodes with Haversine direction-to-land guidance, MPU6050 fall &amp; immobility alerting, and a central Raspberry Pi monitoring controller (~₹5,000 prototype setup).
+                    {/* Wearable ESP32 LoRa nodes with Haversine direction-to-land guidance, MPU6050 fall &amp; immobility alerting, and a central Raspberry Pi monitoring controller (~₹5,000 prototype setup). */}
                   </p>
 
                   <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
@@ -588,19 +587,17 @@ export function ShoreGuideApp() {
                   Emergency Alerts
                 </div>
                 <div
-                  className={`text-2xl font-semibold mt-1 ${
-                    activeAlerts.length > 0 ? "text-[#ea2845]" : "text-white"
-                  }`}
+                  className={`text-2xl font-semibold mt-1 ${activeAlerts.length > 0 ? "text-[#ea2845]" : "text-white"
+                    }`}
                 >
                   {activeAlerts.length} Active
                 </div>
               </div>
               <ShieldAlert
-                className={`w-5 h-5 ${
-                  activeAlerts.length > 0
+                className={`w-5 h-5 ${activeAlerts.length > 0
                     ? "text-[#ea2845] animate-pulse"
                     : "text-white/65"
-                }`}
+                  }`}
               />
             </div>
           </div>
@@ -810,7 +807,7 @@ export function ShoreGuideApp() {
 
               <div className="relative z-10 space-y-3">
                 <h4 className="text-lg font-semibold text-white">
-                  SHORE GUIDE • Phase 1
+                  SHORE GUIDE •
                 </h4>
                 <p className="nest-mono text-xs text-white/70 leading-relaxed">
                   Raspberry Pi central shore monitoring server. Connects ESP32 LoRa receivers over USB UART (/dev/ttyUSB0 @ 115200) and broadcasts live emergency telemetry via SSE.
