@@ -1,57 +1,36 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: Sharp;
-  src: url("/theme-assets/sharp.woff2") format("woff2");
-  font-weight: 400;
+  font-family: Manrope;
+  src: url("/theme-assets/manrope.woff2") format("woff2");
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: Monument;
-  src: url("/theme-assets/monument.woff2") format("woff2");
-  font-weight: 400;
+  font-family: "Geist Mono";
+  src: url("/theme-assets/geist-mono.woff2") format("woff2");
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
 
-@font-face {
-  font-family: Monument;
-  src: url("/theme-assets/monument-bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: MonumentMono;
-  src: url("/theme-assets/monument-mono.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Fireworks-inspired warm cream & deep plum engineering palette */
+/* NestJS obsidian & crimson theme tokens */
 :root {
-  --background: #f9f7f5;
-  --foreground: #280016;
-  --muted: #756c6e;
-  --card: #f4f0ec;
-  --card-alt: #eee9e5;
-  --border: #e2ddd8;
-  --plum: #280016;
-  --plum-hover: #4d0f31;
-  --plum-border: #53102f;
-  --plum-muted: #c9c2c2;
-  --rose: #ffc0e7;
-  --berry: #c70b55;
-  --berry-hover: #a80849;
-  --magenta: #d6008b;
-  --accent-primary: #c70b55;
-  --accent-secondary: #d6004c;
-  --accent-tertiary: #b45309;
-  --accent-safe: #0f766e;
+  --background: #050303;
+  --foreground: #ffffff;
+  --muted: rgba(255, 255, 255, 0.65);
+  --card: #0e0e0e;
+  --card-surface: #181818;
+  --border: rgba(255, 255, 255, 0.15);
+  --border-subtle: #262626;
+  --accent-primary: #ea2845;
+  --accent-secondary: #ea2845;
+  --accent-tertiary: #f59e0b;
+  --accent-safe: #22c55e;
+  --crimson-deep: #780f20;
+  --crimson-soft: #f47a87;
 }
 
 @theme inline {
@@ -60,231 +39,335 @@
   --color-muted: var(--muted);
   --color-card: var(--card);
   --color-border: var(--border);
-  --color-plum: var(--plum);
-  --color-rose: var(--rose);
-  --color-berry: var(--berry);
   --color-accent-primary: var(--accent-primary);
   --color-accent-secondary: var(--accent-secondary);
   --color-accent-tertiary: var(--accent-tertiary);
   --color-accent-safe: var(--accent-safe);
-  --font-sans: Monument, Arial, sans-serif;
-  --font-serif: Sharp, Georgia, serif;
-  --font-mono: MonumentMono, ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: Manrope, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Monument, Arial, sans-serif;
-  font-synthesis: none;
+  font-family: Manrope, ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
 }
 
-.fw-serif {
-  font-family: Sharp, Georgia, serif;
-  font-weight: 400;
-  letter-spacing: -0.03em;
+.nest-mono {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.fw-mono {
-  font-family: MonumentMono, ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: -0.01em;
+/* { SECTION_NAME } _ eyebrow style */
+.nest-eyebrow {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
 }
 
-/* Signature Fireworks pill buttons (pill -> 6px radius on hover) */
-.fw-pill {
+@keyframes nest-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.nest-cursor {
+  display: inline-block;
+  margin-left: 4px;
+  animation: nest-blink 0.9s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+
+@keyframes nest-noise-shift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-100px, -66px);
+  }
+  40% {
+    transform: translate(-66px, -100px);
+  }
+  60% {
+    transform: translate(-150px, -50px);
+  }
+  80% {
+    transform: translate(-34px, -134px);
+  }
+}
+
+.nest-grain-layer {
+  position: absolute;
+  inset: -200px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 0);
+  background-size: 3px 3px;
+  opacity: 0.08;
+  pointer-events: none;
+  animation: nest-noise-shift 1.25s steps(5) infinite;
+  will-change: transform;
+}
+
+/* Section 01 & 11 Crimson Aurora Panel */
+.nest-aurora-panel {
+  position: relative;
+  overflow: hidden;
+  border-radius: 32px;
+  background:
+    radial-gradient(ellipse 65% 85% at 15% 45%, rgba(168, 22, 47, 0.72) 0%, rgba(120, 15, 32, 0.35) 45%, transparent 75%),
+    radial-gradient(ellipse 55% 75% at 88% 72%, rgba(138, 16, 38, 0.58) 0%, rgba(90, 11, 24, 0.25) 50%, transparent 78%),
+    radial-gradient(ellipse 45% 60% at 50% 95%, rgba(234, 40, 69, 0.38) 0%, transparent 70%),
+    linear-gradient(125deg, #2a040c 0%, #050303 42%, #1d0308 72%, #3a0712 100%);
+}
+
+/* Section 01 Glass Pill Navbar */
+.nest-nav-wrap {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at var(--x, -999px) var(--y, 0),
+    rgba(255, 255, 255, 0.16),
+    transparent 60%
+  );
+}
+
+.nest-nav-panel {
+  position: relative;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(16px);
+  border-radius: 32px;
+}
+
+.nest-nav-panel::before,
+.nest-nav-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  height: 100%;
+  border-radius: 32px;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.55) 0.05%, transparent 30%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: conic-gradient(#000 0 0) content-box, conic-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.nest-nav-panel::after {
+  left: auto;
+  background: linear-gradient(165deg, transparent 70%, rgba(255, 255, 255, 0.55) 99.95%);
+}
+
+/* Section 03 Gradient-Border Dark Card */
+.nest-card-border {
+  padding: 1px;
+  border-radius: 24px;
+  background: linear-gradient(to top, #1a1a1a, #5c5c5c);
+}
+
+.nest-card-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 23px;
+  background: linear-gradient(#1f1f1f, #0d0d0d);
+}
+
+.nest-card-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 23px;
+  pointer-events: none;
+  background-image: linear-gradient(#b8b8b8 0.5px, transparent 0.5px),
+    linear-gradient(90deg, #b8b8b8 0.5px, transparent 0.5px);
+  background-size: 36px 36px;
+  opacity: 0.04;
+  mask-image: radial-gradient(circle at right top, #000, transparent 65%);
+}
+
+/* Section 05 / 06 / 09 Framed App Window with Crimson Glow */
+.nest-window-shell {
+  position: relative;
+  border: 12px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  background: #121212;
+  overflow: hidden;
+}
+
+.nest-window-outer {
+  position: relative;
+}
+
+.nest-window-outer::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 28px;
+  pointer-events: none;
+}
+
+@keyframes nest-glow-drift {
+  0% {
+    transform: translate(0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate(80px, -20px) scaleY(1.25) rotate(18deg);
+  }
+  100% {
+    transform: translate(-40px, 15px) scaleY(0.9) rotate(-12deg);
+  }
+}
+
+.nest-ambient-crimson {
+  position: absolute;
+  width: 45%;
+  height: 30%;
+  left: -5%;
+  top: 20%;
+  border-radius: 32px;
+  background: linear-gradient(to right, #ea2845, #f47a87);
+  filter: blur(55px);
+  opacity: 0.38;
+  pointer-events: none;
+  animation: nest-glow-drift 22s linear infinite alternate;
+}
+
+/* Section 01 / 08 Signature NestJS Action Buttons */
+.nest-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 100px;
-  font-family: MonumentMono, ui-monospace, monospace;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  transition: background-color 0.22s cubic-bezier(0.45, 0, 0.3, 1),
-    color 0.22s cubic-bezier(0.45, 0, 0.3, 1),
-    border-color 0.22s cubic-bezier(0.45, 0, 0.3, 1),
-    border-radius 0.22s cubic-bezier(0.45, 0, 0.3, 1);
-}
-
-.fw-pill-dark {
-  background: #280016;
-  color: #ffffff;
-  border: 1px solid #280016;
-}
-.fw-pill-dark:hover {
-  background: #4d0f31;
-  border-color: #4d0f31;
-  border-radius: 6px;
-}
-
-.fw-pill-light {
-  background: #ffffff;
-  color: #280016;
-  border: 1.5px solid #ffffff;
-}
-.fw-pill-light:hover {
-  background: #ffc0e7;
-  border-color: transparent;
-  border-radius: 6px;
-}
-
-.fw-pill-berry {
-  background: #c70b55;
-  color: #ffffff;
-  border: 1px solid #c70b55;
-}
-.fw-pill-berry:hover {
-  background: #a80849;
-  border-color: #a80849;
-  border-radius: 6px;
-}
-
-.fw-pill-outline {
-  background: transparent;
-  color: #280016;
-  border: 1px solid #280016;
-}
-.fw-pill-outline:hover {
-  background: #eee9e5;
-  border-radius: 6px;
-}
-
-/* Section 04 Crimson-to-Rose Panel Gradient */
-.fw-crimson-panel {
-  color: #f9f7f5;
-  background:
-    radial-gradient(26.72% 91.49% at 100% 77.17%, rgba(162, 0, 71, 0.153) 0px, rgba(162, 0, 71, 0.1) 50%, rgba(162, 0, 71, 0) 100%),
-    radial-gradient(26.72% 91.49% at 0px 77.17%, rgba(162, 0, 71, 0.153) 0px, rgba(162, 0, 71, 0.1) 50%, rgba(162, 0, 71, 0) 100%),
-    radial-gradient(53.32% 279.43% at 100% -0.92%, rgba(44, 0, 19, 0.984) 0px, rgba(44, 0, 19, 0.133) 50%, rgba(44, 0, 19, 0) 100%),
-    radial-gradient(53.32% 279.43% at 0px -0.92%, rgba(44, 0, 19, 0.984) 0px, rgba(44, 0, 19, 0.133) 50%, rgba(44, 0, 19, 0) 100%),
-    linear-gradient(#340117, #43041f 26.29%, #46031f 31.47%, #5b0c2d 49.57%, #811f43 70.26%, #ae3055 84.91%, #d84162 96.12%, #e24969);
-}
-
-/* Section 09 Sunset Frontier Band */
-.fw-sunset-band {
-  background-image:
-    radial-gradient(25% 12% at 100% 45%, rgba(255, 51, 102, 0.35) 0, rgba(255, 51, 102, 0) 100%),
-    radial-gradient(25% 12% at 0 45%, rgba(255, 51, 102, 0.35) 0, rgba(255, 51, 102, 0) 100%),
-    radial-gradient(35% 24% at 100% 22%, rgba(255, 180, 245, 0.32) 0, rgba(255, 180, 245, 0.12) 50%, rgba(255, 180, 245, 0) 100%),
-    radial-gradient(35% 24% at 0 22%, rgba(255, 180, 245, 0.32) 0, rgba(255, 180, 245, 0.12) 50%, rgba(255, 180, 245, 0) 100%),
-    linear-gradient(#f9f7f5, #f7f2ee 10%, #fbd6c7 22%, #ff9fb2 38%, #eb3a3d 56%, #8c1d23 72%, #4d0025 86%, #280016);
-}
-
-/* Section 07 Sand Card Hover Sheen */
-.fw-sand-card {
-  position: relative;
+  border-radius: 20px;
+  font-weight: 700;
+  overflow: hidden;
   isolation: isolate;
-  overflow: hidden;
-  background: #f4f0ec;
-  border: 1px solid #e2ddd8;
-  border-radius: 24px;
+  white-space: nowrap;
+  transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.2s, border-color 0.2s, opacity 0.2s;
 }
 
-.fw-sand-card-glow {
+.nest-btn:hover {
+  transform: scale(0.98);
+}
+
+.nest-btn:active {
+  transform: scale(0.95);
+}
+
+.nest-btn-light {
+  background: #ffffff;
+  color: #050303;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.nest-btn-light:hover {
+  background: #f5f5f5;
+  box-shadow: 0 0 24px rgba(234, 40, 69, 0.35);
+}
+
+.nest-btn-dark {
+  background: #1e1c1c;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.nest-btn-dark:hover {
+  background: #282525;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.nest-btn-crimson {
+  background: #ea2845;
+  color: #ffffff;
+  border: 1px solid #ea2845;
+}
+
+.nest-btn-crimson:hover {
+  background: #d01e39;
+  box-shadow: 0 0 24px rgba(234, 40, 69, 0.45);
+}
+
+/* Section 15 Footer Panel */
+.nest-footer-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #262626;
+  border-radius: 32px;
+  background: #0b0b0b;
+}
+
+.nest-svg-noise {
   position: absolute;
   inset: 0;
-  z-index: -1;
   pointer-events: none;
-  background: url("/theme-assets/card-glow.png") center bottom / cover;
-  opacity: 0;
-  transform: translateY(32%);
-  transform-origin: bottom;
-  transition: opacity 1.1s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 1.1s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.fw-sand-card-glow > span {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    ellipse 161.2% 69.15% at 12.47% 2.69%,
-    #f4f0ec 75.5%,
-    transparent 100%
-  );
-}
-
-.fw-sand-card:hover .fw-sand-card-glow {
-  opacity: 0.9;
-  transform: translateY(0);
-}
-
-/* Marquee animation */
-@keyframes fw-marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.fw-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: fw-marquee 48s linear infinite;
-}
-
-.fw-marquee-wrap {
-  overflow: hidden;
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent 4%,
-    #000 18%,
-    #000 82%,
-    transparent 96%,
-    transparent
-  );
+  opacity: 0.04;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 0);
+  background-size: 3px 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fw-marquee-track {
-    animation-play-state: paused;
+  .nest-grain-layer,
+  .nest-ambient-crimson,
+  .nest-cursor {
+    animation: none !important;
   }
 }
 
-/* Custom scrollbar */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: #050303;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: #cfc7c0;
+  background-color: #2e2a2b;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--berry);
+  background-color: #ea2845;
 }
 
 /* Focus styles */
 *:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px #fbcde8;
-  border-radius: 6px;
+  outline: 2px solid #ea2845;
+  outline-offset: 2px;
 }
 
-/* Leaflet styling harmonized with cream/plum maritime theme */
+/* Leaflet Dark/Crimson Styling */
 .leaflet-container {
-  background: #ebe6e0;
-  font-family: Monument, Arial, sans-serif;
-}
-
-.sg-osm-dark .leaflet-container {
-  background: #14050e;
+  background: #080607;
+  font-family: Manrope, ui-sans-serif, sans-serif;
 }
 
 .sg-osm-dark .leaflet-tile-pane {
-  filter: invert(92%) hue-rotate(155deg) brightness(90%) contrast(92%) saturate(65%);
+  filter: invert(93%) hue-rotate(175deg) brightness(88%) contrast(94%) saturate(60%);
 }
 
 .sg-leaflet-popup .leaflet-popup-content-wrapper,
 .sg-leaflet-popup .leaflet-popup-tip {
-  background: #f9f7f5;
-  color: #280016;
-  border: 1px solid #e2ddd8;
-  box-shadow: 0 12px 28px rgba(40, 0, 22, 0.18);
+  background: #141213;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
 }
 
 @keyframes sg-pulse-ring {

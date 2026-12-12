@@ -12,6 +12,7 @@ import {
   Siren,
   X,
 } from "lucide-react";
+import { NestAuroraBackground } from "@/components/NestAuroraBackground";
 import { SHORE_WAYPOINTS } from "@/data/coastline";
 import {
   findNearestCoastlinePoint,
@@ -55,16 +56,17 @@ export function EmergencyAlertModal({
 
   return (
     <div
-      className="fixed inset-0 z-[1200] bg-[#280016]/65 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1200] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="emergency-modal-title"
     >
-      <div className="max-w-lg w-full rounded-[24px] border border-[#e2ddd8] bg-background shadow-2xl overflow-hidden">
-        {/* Crimson Gradient Distress Header */}
-        <div className="fw-crimson-panel px-5 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white text-[#c70b55] flex items-center justify-center shrink-0 animate-pulse">
+      <div className="max-w-lg w-full rounded-[28px] border border-[#ea2845]/60 bg-[#0b0b0b] shadow-[0_25px_70px_rgba(234,40,69,0.3)] overflow-hidden">
+        {/* Crimson Aurora Header */}
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#050303] via-[#780f20] to-[#050303] border-b border-white/15 px-5 py-4 flex items-center justify-between gap-3">
+          <NestAuroraBackground />
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#ea2845] text-white flex items-center justify-center shrink-0 animate-pulse">
               {alert.alertType === "SOS_MANUAL" ? (
                 <Siren className="w-5 h-5" />
               ) : alert.alertType === "FALL_DETECTED" ? (
@@ -74,12 +76,12 @@ export function EmergencyAlertModal({
               )}
             </div>
             <div>
-              <span className="fw-mono text-[10px] uppercase tracking-wider text-[#ffc0e7] block">
-                Raspberry Pi Priority Distress Alert
+              <span className="nest-mono text-[10px] uppercase tracking-wider text-[#f47a87] block">
+                {"{ RASPBERRY PI PRIORITY DISTRESS }"}
               </span>
               <h2
                 id="emergency-modal-title"
-                className="fw-serif text-lg sm:text-xl text-white"
+                className="text-base sm:text-lg font-semibold text-white"
               >
                 {label}
               </h2>
@@ -89,7 +91,7 @@ export function EmergencyAlertModal({
           <button
             type="button"
             onClick={onDismiss}
-            className="p-1.5 rounded-full text-[#ffc0e7] hover:bg-white/15"
+            className="relative z-10 p-1.5 rounded-full text-white/75 hover:text-white hover:bg-white/10"
             aria-label="Minimize alert modal"
           >
             <X className="w-4 h-4" />
@@ -98,24 +100,28 @@ export function EmergencyAlertModal({
 
         {/* Body */}
         <div className="p-5 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-card border border-border p-4">
+          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-[#141414] border border-white/15 p-4">
             <div>
-              <div className="fw-mono text-[10px] uppercase text-muted">Node &amp; Vessel</div>
-              <div className="fw-mono font-bold text-foreground text-sm mt-0.5">
+              <div className="nest-mono text-[10px] uppercase text-white/50">
+                Node &amp; Vessel
+              </div>
+              <div className="nest-mono font-bold text-white text-sm mt-0.5">
                 {alert.deviceId}
               </div>
-              <div className="text-muted">{alert.boatName}</div>
+              <div className="text-white/65">{alert.boatName}</div>
             </div>
             <div>
-              <div className="fw-mono text-[10px] uppercase text-muted">Coordinates &amp; Flag</div>
-              <div className="fw-mono font-bold text-foreground mt-0.5">
+              <div className="nest-mono text-[10px] uppercase text-white/50">
+                Coordinates &amp; Flag
+              </div>
+              <div className="nest-mono font-bold text-white mt-0.5">
                 {alert.lat.toFixed(5)}°N, {alert.lon.toFixed(5)}°E
               </div>
               <span
-                className={`fw-mono inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] ${
+                className={`nest-mono inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] ${
                   alert.positionFlag === "CURRENT_FIX"
-                    ? "bg-[#20f116]/25 text-[#14532d]"
-                    : "bg-accent-tertiary/15 text-accent-tertiary"
+                    ? "bg-[#22c55e]/20 text-[#4ade80]"
+                    : "bg-[#f59e0b]/20 text-[#fbbf24]"
                 }`}
               >
                 {alert.positionFlag === "CURRENT_FIX"
@@ -125,11 +131,13 @@ export function EmergencyAlertModal({
             </div>
 
             <div>
-              <div className="fw-mono text-[10px] uppercase text-muted">Nearest Shore</div>
-              <div className="text-accent-primary font-semibold mt-0.5">
+              <div className="nest-mono text-[10px] uppercase text-white/50">
+                Nearest Shore
+              </div>
+              <div className="text-[#4ade80] font-semibold mt-0.5">
                 {nearest.waypoint.name}
               </div>
-              <div className="fw-mono text-foreground">
+              <div className="nest-mono text-white">
                 {formatDistance(nearest.haversine.distanceM)} @{" "}
                 {Math.round(nearest.bearingDeg)}°{" "}
                 {formatCompassCardinal(nearest.bearingDeg)}
@@ -137,12 +145,14 @@ export function EmergencyAlertModal({
             </div>
 
             <div>
-              <div className="fw-mono text-[10px] uppercase text-muted">Signal &amp; Elapsed</div>
-              <div className="fw-mono text-foreground mt-0.5 flex items-center gap-1">
-                <Radio className="w-3.5 h-3.5 text-accent-primary" />
+              <div className="nest-mono text-[10px] uppercase text-white/50">
+                Signal &amp; Elapsed
+              </div>
+              <div className="nest-mono text-white mt-0.5 flex items-center gap-1">
+                <Radio className="w-3.5 h-3.5 text-[#ea2845]" />
                 {alert.rssiDbm} dBm
               </div>
-              <div className="text-muted mt-0.5 flex items-center gap-1">
+              <div className="text-white/60 mt-0.5 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
                 {formatRelativeAge(alert.timestamp, nowMs)}
               </div>
@@ -152,7 +162,7 @@ export function EmergencyAlertModal({
           <div className="space-y-1.5">
             <label
               htmlFor="operator-rescue-note"
-              className="fw-mono text-[11px] uppercase text-muted block"
+              className="nest-mono text-[11px] uppercase text-white/60 block"
             >
               Shore Operator Rescue Note (Persisted on Raspberry Pi)
             </label>
@@ -162,18 +172,18 @@ export function EmergencyAlertModal({
               value={operatorNote}
               onChange={(e) => setOperatorNote(e.target.value)}
               placeholder="e.g., Dispatched coastal patrol boat from Vizhinjam Harbour"
-              className="w-full rounded-xl bg-card border border-border px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted"
+              className="w-full rounded-2xl bg-[#181818] border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-white/40"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
             <button
               type="button"
               onClick={() => {
                 onFocusMap(alert.deviceId);
                 onDismiss();
               }}
-              className="fw-pill fw-pill-outline h-10 px-4 text-xs"
+              className="nest-btn nest-btn-dark px-4 py-2.5 text-xs"
             >
               <Crosshair className="w-3.5 h-3.5" />
               Focus Map
@@ -190,7 +200,7 @@ export function EmergencyAlertModal({
                   );
                   setOperatorNote("");
                 }}
-                className="fw-pill fw-pill-dark h-10 px-4 text-xs"
+                className="nest-btn nest-btn-light px-4 py-2.5 text-xs"
               >
                 <Check className="w-3.5 h-3.5" />
                 Acknowledge
@@ -206,7 +216,7 @@ export function EmergencyAlertModal({
                   );
                   setOperatorNote("");
                 }}
-                className="fw-pill fw-pill-berry h-10 px-4 text-xs"
+                className="nest-btn nest-btn-crimson px-4 py-2.5 text-xs"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Mark Rescued
