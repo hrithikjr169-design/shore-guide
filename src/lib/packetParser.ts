@@ -1,0 +1,128 @@
+import type {
+  AlertType,
+  IncomingTelemetryPacket,
+  PositionFlag,
+} from "@/types/telemetry";
+
+export function normalizeAlertType(raw?: string): AlertType {
+  if (!raw) return "NONE";
+  const upper = raw.trim().toUpperCase();
+  if (upper === "SOS" || upper === "SOS_MANUAL" || upper === "MANUAL_SOS") {
+    return "SOS_MANUAL";
+  }
+  if (upper === "FALL" || upper === "FALL_DETECTED") {
+    return "FALL_DETECTED";
+  }
+  if (upper === "IMMOBILE" || upper === "IMMOBILITY") {
+    return "IMMOBILITY";
+  }
+  return "NONE";
+}
+
+export function normalizePositionFlag(
+  rawFlag?: string,
+  gpsValid?: boolean
+): PositionFlag {
+  if (rawFlag) {
+    const upper = rawFlag.trim().toUpperCase();
+    if (upper === "CUR" || upper === "CURRENT" || upper === "CURRENT_FIX") {
+      return "CURRENT_FIX";
+    }
+    if (upper === "STR" || upper === "STORED" || upper === "STORED_LAST_KNOWN") {
+      return "STORED_LAST_KNOWN";
+    }
+    if (upper === "NOFIX" || upper === "NO_FIX") {
+      return "NO_FIX";
+    }
+  }
+  if (gpsValid === true) return "CURRENT_FIX";
+  if (gpsValid === false) return "STORED_LAST_KNOWN";
+  return "CURRENT_FIX";
+}
+
+/**
+ * Parses either JSON lines or compact CSV/pipe packets from an ESP32 Shore Receiver:
+ * JSON: {"id":"SG-NODE-01","lat":8.4465,"lon":76.8985,"alert":"SOS","gpsValid":true,"heading":42,"bat":3.92,"rssi":-76}
+ * Pipe/CSV: SG-NODE-01,8.4465,76.8985,SOS,CUR,42,3.92,-76
+ */
+export function parseIncomingLine(
+  rawLine: string,
+  defaultSource = "Serial / Bridge"
+): IncomingTelemetryPacket | null {
+  const line = rawLine.trim();
+  if (!line) return null;
+
+  if (line.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      const id = String(parsed.id ?? parsed.deviceId ?? "").trim();
+      if (!id) return null;
+
+      return {
+        id,
+        fisherman: parsed.fisherman ? String(parsed.fisherman) : undefined,
+        boatName: parsed.boatName ? String(parsed.boatName) : undefined,
+        lat: typeof parsed.lat === "number" ? parsed.lat : Number(parsed.lat) || undefined,
+        lon: typeof parsed.lon === "number" ? parsed.lon : Number(parsed.lon) || undefined,
+        gpsValid:
+          typeof parsed.gpsValid === "boolean"
+            ? parsed.gpsValid
+            : parsed.posFlag === "CUR" || parsed.posFlag === "CURRENT_FIX",
+        positionFlag: normalizePositionFlag(
+          parsed.positionFlag
+            ? String(parsed.positionFlag)
+            : parsed.posFlag
+              ? String(parsed.posFlag)
+              : undefined,
+          typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined
+        ),
+        alert: normalizeAlertType(
+          parsed.alert ? String(parsed.alert) : parsed.alertType ? String(parsed.alertType) : undefined
+        ),
+        heading: typeof parsed.heading === "number" ? parsed.heading : undefined,
+        speedKnots: typeof parsed.speedKnots === "number" ? parsed.speedKnots : undefined,
+        bat: typeof parsed.bat === "number" ? parsed.bat : undefined,
+        rssi: typeof parsed.rssi === "number" ? parsed.rssi : undefined,
+        snr: typeof parsed.snr === "number" ? parsed.snr : undefined,
+        accelG: typeof parsed.accelG === "number" ? parsed.accelG : undefined,
+        immobileSeconds:
+          typeof parsed.immobileSeconds === "number" ? parsed.immobileSeconds : undefined,
+        source: parsed.source ? String(parsed.source) : defaultSource,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  // Pipe or comma separated format: ID|LAT,LON|ALERT|POS|BAT  or  ID,LAT,LON,ALERT,POS,HEADING,BAT,RSSI
+  const parts = line.includes("|")
+    ? line.replace("|", ",").split(/[|,]/)
+    : line.split(",");
+
+  if (parts.length < 3) return null;
+  const id = parts[0]?.trim();
+  const lat = Number(parts[1]);
+  const lon = Number(parts[2]);
+  if (!id || Number.isNaN(lat) || Number.isNaN(lon)) return null;
+
+  const alert = normalizeAlertType(parts[3]);
+  const posFlag = normalizePositionFlag(parts[4]);
+  const heading = parts[5] !== undefined && !Number.isNaN(Number(parts[5])) ? Number(parts[5]) : undefined;
+  const bat = parts[6] !== undefined && !Number.isNaN(Number(parts[6].replace("V", "")))
+    ? Number(parts[6].replace("V", ""))
+    : undefined;
+  const rssi = parts[7] !== undefined && !Number.isNaN(Number(parts[7])) ? Number(parts[7]) : undefined;
+
+  return {
+    id,
+    lat,
+    lon,
+    gpsValid: posFlag === "CURRENT_FIX",
+    positionFlag: posFlag,
+    alert,
+    heading,
+    bat,
+    rssi,
+    source: defaultSource,
+  };
+}
