@@ -52,7 +52,11 @@ export async function POST(request: Request) {
 
     const receipt = typeof body.packetId === "string" && /^[a-f0-9-]{36}$/.test(body.packetId) && typeof body.receivedAt === "number" && Number.isSafeInteger(body.receivedAt) && body.receivedAt > 0 && body.receivedAt <= Date.now() + 60000 ? {id:body.packetId,ts:body.receivedAt} : undefined;
     if (liveStation && !receipt) return NextResponse.json({ok:false,error:"Bridge receipt required"}, {status:400});
-    const snapshot = ingestTelemetryPacket(parsed, receipt);
+    if (liveStation && (parsed.lat === undefined) !== (parsed.lon === undefined)) return NextResponse.json({ok:false,error:"Incomplete coordinate pair"}, {status:400});
+    if (liveStation && parsed.heading !== undefined && (!Number.isFinite(parsed.heading) || parsed.heading < 0 || parsed.heading >= 360)) return NextResponse.json({ok:false,error:"Invalid course"}, {status:400});
+    if (liveStation && parsed.speedKnots !== undefined && (!Number.isFinite(parsed.speedKnots) || parsed.speedKnots < 0)) return NextResponse.json({ok:false,error:"Invalid speed"}, {status:400});
+    let snapshot;
+    try { snapshot = ingestTelemetryPacket(parsed, receipt); } catch { return NextResponse.json({ok:false,error:"Station storage unavailable"}, {status:503}); }
     if (liveStation && !snapshot.controller.persistenceEnabled) return NextResponse.json({ok:false,error:"State persistence failed"}, {status:503});
     return NextResponse.json({ ok: true, packet: parsed, snapshot });
   } catch {

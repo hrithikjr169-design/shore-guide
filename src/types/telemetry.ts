@@ -49,6 +49,10 @@ export interface FishermanUnit {
   severeImpact?: boolean;
   safetySampleTs?: number;
   sourceLabel?: string;
+  satellites?: number;
+  hdop?: number;
+  courseReported?: boolean;
+  speedReported?: boolean;
 }
 
 export interface AlertEvent {
@@ -89,6 +93,9 @@ export interface IncomingTelemetryPacket {
   mainPowerFailure?: boolean;
   severeImpact?: boolean;
   source?: string;
+  fixAgeMs?: number;
+  satellites?: number;
+  hdop?: number;
 }
 
 export interface PiControllerStatus {

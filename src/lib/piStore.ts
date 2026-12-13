@@ -256,7 +256,8 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
   const alertType = normalizeAlertType(packet.alert);
   const reportedFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
   const hasCoords = typeof packet.lat === "number" && Number.isFinite(packet.lat) && Math.abs(packet.lat) <= 90 && typeof packet.lon === "number" && Number.isFinite(packet.lon) && Math.abs(packet.lon) <= 180;
-  const posFlag = liveStation && !hasCoords && reportedFlag === "CURRENT_FIX" ? "NO_FIX" : reportedFlag;
+  const sampleTs = Math.max(0, ts - (packet.fixAgeMs ?? 0));
+  const posFlag = liveStation && reportedFlag === "CURRENT_FIX" ? (!hasCoords || packet.gpsValid === false && packet.positionFlag !== "CURRENT_FIX" ? "NO_FIX" : ts - sampleTs > 15000 ? "STORED_LAST_KNOWN" : "CURRENT_FIX") : reportedFlag;
   const gpsValid = posFlag === "CURRENT_FIX";
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
@@ -265,17 +266,21 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
     const existing = c.state.units[idx];
     const nextLat = packet.lat ?? existing.lat;
     const nextLon = packet.lon ?? existing.lon;
+    const newerFix = !liveStation || sampleTs >= existing.lastFixTs;
+    const useCurrentFix = gpsValid && newerFix;
+    const useStoredFix = posFlag === "STORED_LAST_KNOWN" && hasCoords && newerFix;
+    const effectiveFlag = liveStation && !hasCoords && (existing.lastFixTs > 0 || existing.positionFlag === "STORED_LAST_KNOWN") ? "STORED_LAST_KNOWN" : liveStation && !hasCoords ? "NO_FIX" : gpsValid && !newerFix ? existing.positionFlag : posFlag;
     const updated: FishermanUnit = {
       ...existing,
       fisherman: packet.fisherman ?? existing.fisherman,
       boatName: packet.boatName ?? existing.boatName,
-      lat: gpsValid ? nextLat : existing.lat,
-      lon: gpsValid ? nextLon : existing.lon,
-      storedLat: gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords) ? nextLat : existing.storedLat,
-      storedLon: gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords) ? nextLon : existing.storedLon,
-      positionFlag: liveStation && posFlag === "STORED_LAST_KNOWN" && !hasCoords && !existing.lastFixTs && existing.positionFlag !== "STORED_LAST_KNOWN" ? "NO_FIX" : posFlag,
-      gpsValid,
-      lastFixTs: gpsValid ? ts : existing.lastFixTs,
+      lat: useCurrentFix ? nextLat : existing.lat,
+      lon: useCurrentFix ? nextLon : existing.lon,
+      storedLat: useCurrentFix || useStoredFix ? nextLat : existing.storedLat,
+      storedLon: useCurrentFix || useStoredFix ? nextLon : existing.storedLon,
+      positionFlag: effectiveFlag,
+      gpsValid: effectiveFlag === "CURRENT_FIX",
+      lastFixTs: useCurrentFix || (useStoredFix && packet.fixAgeMs !== undefined) ? sampleTs : existing.lastFixTs,
       lastPacketTs: ts,
       headingDeg: packet.heading ?? existing.headingDeg,
       speedKnots: packet.speedKnots ?? existing.speedKnots,
@@ -293,8 +298,12 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       safetySampleTs: ts,
       accelG: packet.accelG ?? existing.accelG,
       immobileSeconds: packet.immobileSeconds ?? existing.immobileSeconds,
-      trail: gpsValid
-        ? [...existing.trail.slice(-19), { lat: nextLat, lon: nextLon, ts }]
+      satellites: packet.satellites,
+      hdop: packet.hdop,
+      courseReported: packet.heading !== undefined && useCurrentFix,
+      speedReported: packet.speedKnots !== undefined && useCurrentFix,
+      trail: useCurrentFix && sampleTs > existing.lastFixTs
+        ? [...existing.trail.slice(liveStation ? -359 : -19), { lat: nextLat, lon: nextLon, ts: sampleTs }]
         : existing.trail,
       sourceLabel,
     };
@@ -316,7 +325,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       storedLon: lon,
       positionFlag: liveStation && !hasCoords ? "NO_FIX" : posFlag,
       gpsValid,
-      lastFixTs: liveStation && !gpsValid ? 0 : ts,
+      lastFixTs: liveStation ? (gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords && packet.fixAgeMs !== undefined) ? sampleTs : 0) : ts,
       lastPacketTs: ts,
       headingDeg: packet.heading ?? (liveStation ? 0 : 45),
       speedKnots: packet.speedKnots ?? (liveStation ? 0 : 1.2),
@@ -332,7 +341,11 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       safetySampleTs: ts,
       accelG: packet.accelG ?? 1.0,
       immobileSeconds: packet.immobileSeconds ?? 0,
-      trail: gpsValid ? [{ lat, lon, ts }] : [],
+      satellites: packet.satellites,
+      hdop: packet.hdop,
+      courseReported: gpsValid && packet.heading !== undefined,
+      speedReported: gpsValid && packet.speedKnots !== undefined,
+      trail: gpsValid ? [{ lat, lon, ts: sampleTs }] : [],
       sourceLabel,
     };
     c.state.units = [created, ...c.state.units];

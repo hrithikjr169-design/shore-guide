@@ -37,7 +37,7 @@ export function normalizePositionFlag(
   }
   if (gpsValid === true) return "CURRENT_FIX";
   if (gpsValid === false) return "STORED_LAST_KNOWN";
-  return "CURRENT_FIX";
+  return "NO_FIX";
 }
 
 /**
@@ -55,7 +55,8 @@ export function parseIncomingLine(
   if (line.startsWith("{")) {
     try {
       const parsed = JSON.parse(line) as Record<string, unknown>;
-      const id = String(parsed.id ?? parsed.deviceId ?? "").trim();
+      const rawId = parsed.id ?? parsed.deviceId;
+      const id = typeof rawId === "string" ? rawId.trim() : "";
       if (!id) return null;
 
       return {
@@ -91,7 +92,10 @@ export function parseIncomingLine(
         abnormalTilt: typeof parsed.abnormalTilt === "boolean" ? parsed.abnormalTilt : undefined,
         mainPowerFailure: typeof parsed.mainPowerFailure === "boolean" ? parsed.mainPowerFailure : undefined,
         severeImpact: typeof parsed.severeImpact === "boolean" ? parsed.severeImpact : undefined,
-        source: parsed.source ? String(parsed.source) : defaultSource,
+        fixAgeMs: typeof parsed.fixAgeMs === "number" && Number.isSafeInteger(parsed.fixAgeMs) && parsed.fixAgeMs >= 0 ? parsed.fixAgeMs : undefined,
+        satellites: typeof parsed.satellites === "number" && Number.isInteger(parsed.satellites) && parsed.satellites >= 0 && parsed.satellites <= 255 ? parsed.satellites : undefined,
+        hdop: typeof parsed.hdop === "number" && Number.isFinite(parsed.hdop) && parsed.hdop >= 0 ? parsed.hdop : undefined,
+        source: defaultSource,
       };
     } catch {
       return null;

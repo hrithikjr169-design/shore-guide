@@ -64,7 +64,7 @@ export function ShoreGuideApp() {
     useState<TelemetrySourceMode>("PI_BACKEND");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [nowMs, setNowMs] = useState<number>(SSR_BASELINE_TS);
-  const units: FishermanUnit[] = controllerStatus?.mode === "LIVE" ? reportedUnits.map(u => u.gpsValid && nowMs - u.lastFixTs > 60000 ? {...u, gpsValid:false, positionFlag:"STORED_LAST_KNOWN"} : u) : reportedUnits;
+  const units: FishermanUnit[] = React.useMemo(() => controllerStatus?.mode === "LIVE" ? reportedUnits.map(u => u.gpsValid && nowMs - u.lastFixTs > 60000 ? {...u, gpsValid:false, positionFlag:"STORED_LAST_KNOWN"} : u) : reportedUnits, [reportedUnits, controllerStatus?.mode, nowMs]);
   const [modalAlertId, setModalAlertId] = useState<string | null>(null);
   const [showHero, setShowHero] = useState<boolean>(false);
   const [demoMenuOpen, setDemoMenuOpen] = useState<boolean>(false);
@@ -115,13 +115,20 @@ export function ShoreGuideApp() {
 
     let es: EventSource | null = null;
     let initialLoaded = false;
+    let latestSnapshot = 0;
+    let disposed = false;
+    const accept = (snap: PiStateSnapshot) => {
+      if (disposed || !Array.isArray(snap.units) || snap.serverTimeMs < latestSnapshot) return;
+      latestSnapshot = snap.serverTimeMs;
+      applySnapshot(snap, initialLoaded);
+      initialLoaded = true;
+    };
 
     fetch("/api/state", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: (PiStateSnapshot & { ok?: boolean }) | null) => {
         if (data && Array.isArray(data.units)) {
-          initialLoaded = true;
-          applySnapshot(data, false);
+          accept(data);
         }
       })
       .catch(() => undefined);
@@ -134,8 +141,7 @@ export function ShoreGuideApp() {
       es.addEventListener("snapshot", (ev) => {
         try {
           const snap = JSON.parse((ev as MessageEvent).data) as PiStateSnapshot;
-          applySnapshot(snap, initialLoaded);
-          initialLoaded = true;
+          accept(snap);
           setSseConnected(true);
         } catch {
           // ignore malformed SSE payload
@@ -146,7 +152,10 @@ export function ShoreGuideApp() {
       });
     }
 
+    const fallback = window.setInterval(() => { void fetch("/api/state", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(s => { if(s) accept(s); }).catch(() => undefined); }, 10000);
     return () => {
+      disposed = true;
+      window.clearInterval(fallback);
       window.clearInterval(clock);
       es?.close();
     };
