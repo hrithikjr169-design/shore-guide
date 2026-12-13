@@ -37,7 +37,7 @@ export function normalizePositionFlag(
   }
   if (gpsValid === true) return "CURRENT_FIX";
   if (gpsValid === false) return "STORED_LAST_KNOWN";
-  return "CURRENT_FIX";
+  return "NO_FIX";
 }
 
 /**
@@ -103,10 +103,14 @@ export function parseIncomingLine(
   const id = parts[0]?.trim();
   const lat = Number(parts[1]);
   const lon = Number(parts[2]);
-  if (!id || Number.isNaN(lat) || Number.isNaN(lon)) return null;
+  if (!id || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !parts[1]?.trim() || !parts[2]?.trim()) return null;
 
   const alert = normalizeAlertType(parts[3]);
   const posFlag = normalizePositionFlag(parts[4]);
+  if (line.includes("|") && parts.length === 6) {
+    const voltage = Number(parts[5].replace(/V$/i, ""));
+    return { id, lat, lon, alert, positionFlag: posFlag, gpsValid: posFlag === "CURRENT_FIX", bat: Number.isFinite(voltage) ? voltage : undefined, source: defaultSource };
+  }
   const heading = parts[5] !== undefined && !Number.isNaN(Number(parts[5])) ? Number(parts[5]) : undefined;
   const bat = parts[6] !== undefined && !Number.isNaN(Number(parts[6].replace("V", "")))
     ? Number(parts[6].replace("V", ""))
