@@ -42,3 +42,8 @@ next-env.d.ts
 
 # runtime persistence
 .shore-guide-pi-state.json
+
+firmware/include/radio_secrets.h
+firmware/.pio/
+*.sqlite3*
+.shore-guide-live-state.json

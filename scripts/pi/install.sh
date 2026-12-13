@@ -25,6 +25,16 @@ fi
 if ! grep -q "^SHORE_GUIDE_OPERATOR_TOKEN=" /etc/shore-guide/station.env; then
   printf "SHORE_GUIDE_OPERATOR_TOKEN=%s\n" "$(openssl rand -hex 24)" >> /etc/shore-guide/station.env
 fi
+if ! grep -q "^SHORE_GUIDE_RADIO_KEYS=" /etc/shore-guide/station.env; then
+  printf "SHORE_GUIDE_RADIO_KEYS=/etc/shore-guide/radio-keys.json\n" >> /etc/shore-guide/station.env
+fi
+chgrp shoreguide /etc/shore-guide
+chmod 0750 /etc/shore-guide
+if [[ ! -f /etc/shore-guide/radio-keys.json ]]; then
+  printf "{}\n" > /etc/shore-guide/radio-keys.json
+fi
+chown root:shoreguide /etc/shore-guide/radio-keys.json
+chmod 0640 /etc/shore-guide/radio-keys.json
 if [[ "$root" == /opt/shore-guide ]]; then echo "Run installer from a separate checkout"; exit 1; fi
 systemctl stop shore-guide-bridge.service shore-guide.service 2>/dev/null || true
 rsync -a --exclude=.git --exclude=node_modules --exclude=.next --exclude=.venv --exclude='.env*' --exclude='*.sqlite3*' --exclude='.shore-guide*' "$root/" /opt/shore-guide/

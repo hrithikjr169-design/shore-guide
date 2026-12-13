@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from radio_security import load_keys, verify_and_archive
 
 LOG = logging.getLogger("shore-guide")
 
@@ -75,6 +76,8 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     db = connect(args.db)
+    require_auth = os.getenv("SHORE_GUIDE_MODE") == "live"
+    keys = load_keys(os.environ["SHORE_GUIDE_RADIO_KEYS"]) if require_auth else {}
     stop = threading.Event()
     worker = threading.Thread(target=sender, args=(args.db,args.url,os.getenv("SHORE_GUIDE_INGEST_TOKEN",""),stop), daemon=True)
     worker.start()
@@ -96,7 +99,15 @@ def main():
                                         LOG.warning("Invalid UTF-8 frame discarded")
                                     else:
                                         if raw:
-                                            enqueue(db, raw)
+                                            if require_auth:
+                                                try:
+                                                    ack = verify_and_archive(db,raw,keys)
+                                                except (ValueError,KeyError,TypeError,AttributeError) as exc:
+                                                    LOG.warning("Rejected unauthenticated/invalid radio frame: %s",type(exc).__name__)
+                                                else:
+                                                    port.write(ack.encode("ascii"))
+                                            else:
+                                                enqueue(db, raw)
                                 buf.clear()
                                 overflow = False
                             elif not overflow:
