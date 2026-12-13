@@ -6,6 +6,8 @@
 #include <Preferences.h>
 #include "station_config.h"
 #include "radio_auth.h"
+#include "safety_sensors.h"
+SafetySensors sensors;
 
 TinyGPSPlus gps;
 HardwareSerial gnss(2);
@@ -13,7 +15,8 @@ bool radioReady=false, keyReady=false, sosLatched=false, acked=false;
 uint8_t key[32], pending[8];
 uint32_t boot=0,seq=0;
 unsigned long lastSend=0,lastInit=0,ackStart=0;
-bool awaiting=false;
+bool awaiting=false, pendingSOS=false, urgent=false, damageLatched=false;
+unsigned long jitter=0;
 
 void startRadio(){
   if(!keyReady||RADIO_HZ<=0)return;
@@ -32,6 +35,8 @@ void setup(){
     else boot=prev+1;
     prefs.end();
   }else keyReady=false;
+  sensors.begin();
+  jitter=esp_random()%5000;
   startRadio();
   Serial.println("Shore Guide prototype; RF requires provisioned key and frequency");
 }
@@ -39,30 +44,33 @@ void loop(){
   while(gnss.available())gps.encode(gnss.read());
   const unsigned long now=millis();
   if(!radioReady&&now-lastInit>=10000){lastInit=now;startRadio();}
-  if(digitalRead(SOS_PIN)==LOW&&!sosLatched){sosLatched=true;acked=false;}
+  sensors.sample();
+  if(sensors.damage()&&!damageLatched){damageLatched=true;urgent=true;}
+  if(digitalRead(SOS_PIN)==LOW&&!sosLatched){sosLatched=true;acked=false;urgent=true;}
   if(awaiting&&radioReady){
     const int n=LoRa.parsePacket();
     if(n==24){
       uint8_t ack[24];for(int i=0;i<24;i++)ack[i]=LoRa.read();
       uint8_t msg[11]={'A','C','K'},tag[16];memcpy(msg+3,pending,8);
       if(sameTag(ack,pending,8)&&signRadio(key,msg,11,tag)&&sameTag(ack+8,tag,16)){
-        awaiting=false;if(sosLatched)acked=true;Serial.println("Authenticated Pi archive ACK");
+        awaiting=false;if(pendingSOS)acked=true;Serial.println("Authenticated Pi archive ACK");
       }
     }else while(LoRa.available())LoRa.read();
     if(now-ackStart>3500)awaiting=false;
   }
   // Minimum spacing and normal interval must be checked against regional duty-cycle limits.
-  const unsigned long interval=REPORT_INTERVAL_MS;
+  const unsigned long interval=urgent?SOS_MIN_GAP_MS:REPORT_INTERVAL_MS+jitter;
   if(awaiting||now-lastSend<interval){delay(2);return;}
-  lastSend=now;
+  lastSend=now;urgent=false;jitter=esp_random()%5000;
   JsonDocument doc;doc["id"]=DEVICE_ID;
   const bool hasFix=gps.location.isValid();
   const unsigned long age=hasFix?gps.location.age():0;
   const bool fresh=hasFix&&age<=15000;
   doc["positionFlag"]=fresh?"CUR":hasFix?"STR":"NOFIX";
   doc["gpsValid"]=fresh;
-  doc["alert"]=sosLatched?"SOS":"NONE";
-  if(sosLatched)doc["eventId"]=String(boot);
+  doc["alert"]=sosLatched?"SOS":damageLatched?"BOAT_DAMAGE_SUSPECTED":"NONE";
+  sensors.append(doc);
+  if(sosLatched||damageLatched)doc["eventId"]=String(boot);
   if(hasFix){doc["lat"]=gps.location.lat();doc["lon"]=gps.location.lng();doc["fixAgeMs"]=age;}
   if(fresh&&gps.speed.isValid()&&gps.speed.age()<=15000)doc["speedKnots"]=gps.speed.knots();
   if(fresh&&gps.course.isValid()&&gps.course.age()<=15000&&gps.speed.isValid()&&gps.speed.age()<=15000&&gps.speed.knots()>0.5&&gps.course.deg()<360)doc["heading"]=gps.course.deg();
@@ -80,7 +88,7 @@ void loop(){
   if(LoRa.beginPacket()){
     LoRa.write(frame,n+24);
     if(LoRa.endPacket()==1){
-      memcpy(pending,frame,8);awaiting=true;ackStart=millis();LoRa.receive();
+      memcpy(pending,frame,8);pendingSOS=sosLatched;awaiting=true;ackStart=millis();LoRa.receive();
     }else radioReady=false;
   }else radioReady=false;
   if(sosLatched)Serial.println(acked?"SOS archived previously; not rescue confirmation":"SOS awaiting Pi archive ACK");

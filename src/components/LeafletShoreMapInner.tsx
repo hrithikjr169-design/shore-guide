@@ -11,7 +11,7 @@ import {
   Maximize2,
   Radio,
 } from "lucide-react";
-import { SHORE_WAYPOINTS } from "@/data/coastline";
+import { SHORE_WAYPOINTS, COASTLINE_POLYLINE } from "@/data/coastline";
 import {
   findNearestCoastlinePoint,
   formatCompassCardinal,
@@ -47,6 +47,9 @@ export default function LeafletShoreMapInner({
   const markerGroupRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef(new Map<string,{marker:L.Marker;html:string}>());
   const [follow, setFollow] = useState(false);
+  const [offline,setOffline]=useState(false);
+  const tilesRef=useRef<L.TileLayer|null>(null);
+  const coastRef=useRef<L.Polyline|null>(null);
 
   const [layerMode, setLayerMode] = useState<MapLayerMode>("OSM_DARK");
   const [showRangeRings, setShowRangeRings] = useState(true);
@@ -87,10 +90,13 @@ export default function LeafletShoreMapInner({
     });
 
     map.attributionControl.setPrefix("Shore Guide · not for navigation");
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
       maxZoom: 19,
     }).addTo(map);
+    tilesRef.current=tiles;
+    tiles.on("tileerror",()=>setOffline(true));
+    coastRef.current=L.polyline(COASTLINE_POLYLINE,{color:"#1591ac",weight:3,dashArray:"6 4",interactive:false});
     const coordinateControl = new L.Control({position:"bottomright"});
     coordinateControl.onAdd = () => {
       const el = L.DomUtil.create("div","marine-coordinates");
@@ -114,9 +120,12 @@ export default function LeafletShoreMapInner({
       staticOverlayGroupRef.current = null;
       dynamicGroupRef.current = null;
       markerGroupRef.current = null;
+      tilesRef.current=null;coastRef.current=null;
       markersRef.current.clear();
     };
   }, []);
+
+  useEffect(()=>{const map=mapRef.current,tiles=tilesRef.current,coast=coastRef.current;if(!map||!tiles||!coast)return;if(offline){map.removeLayer(tiles);coast.addTo(map);}else{map.removeLayer(coast);tiles.addTo(map);}},[offline]);
 
   useEffect(() => {
     const group = staticOverlayGroupRef.current;
@@ -272,10 +281,10 @@ export default function LeafletShoreMapInner({
         `<div style="font-size:12px;line-height:1.45;min-width:190px">
           <strong style="color:${color}">${escapeHtml(unit.id)}</strong> — ${escapeHtml(unit.boatName)}<br/>
           <span style="color:#a3a3a3">${escapeHtml(unit.fisherman)}</span><br/>
-          <div>GPS: <strong>${unit.gpsValid ? "CURRENT FIX" : "STORED FALLBACK"}</strong> (${formatRelativeAge(unit.lastFixTs, nowMs)})</div>
+          <div>GPS: <strong>${unit.gpsValid ? "CURRENT FIX" : "STORED FALLBACK"}</strong> (${unit.lastFixTs?new Date(unit.lastFixTs).toISOString():"Unknown fix time"})</div>
           <div>Coords: <code>${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E</code></div>
           <div>Nearest Shore: <strong>${formatDistance(nearest.haversine.distanceM)}</strong> @ ${Math.round(nearest.bearingDeg)}°</div>
-          <div>Bat: ${unit.batteryV.toFixed(2)}V (${unit.batteryPct}%) • RSSI: ${unit.rssiDbm} dBm</div>
+          <div>Bat: ${unit.batteryReported===false?"Unavailable":unit.batteryV.toFixed(2)+"V ("+unit.batteryPct+"%)"} • RSSI: ${unit.rssiDbm} dBm</div>
         </div>`;
       if (marker.getPopup()) marker.setPopupContent(popup); else marker.bindPopup(popup,{className:"sg-leaflet-popup"});
     }
@@ -287,7 +296,6 @@ export default function LeafletShoreMapInner({
     selectedActiveLat,
     selectedActiveLon,
     showTrails,
-    nowMs,
     onSelectUnit,
   ]);
 
@@ -328,11 +336,11 @@ export default function LeafletShoreMapInner({
       <header className="marine-map-header"><div><p>MARITIME COMMAND / 01</p><h2>Ocean intelligence</h2><span>Muttathara – Vizhinjam · Geographic tracking</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
       <div className={`marine-viewport ${layerMode==="OSM_DARK"?"sg-osm-dark":""}`}>
         <div ref={mapElRef} className="w-full h-full z-10"/>
-        <div className="vision-hud"><span className="vision-hud-dot"/> FLEET TELEMETRY <strong>{units.filter(u=>u.positionFlag==="CURRENT_FIX").length}/{units.length} GPS FIX</strong><small>{units.filter(u=>u.alertType!=="NONE").length} reported alerts · prototype</small></div><div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Vision"},{id:"OSM_DARK",label:"Command"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={follow} disabled={!selectedUnit?.gpsValid} onClick={()=>setFollow(v=>!v)}>Follow</button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Radar</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
+        <div className="vision-hud"><span className="vision-hud-dot"/> FLEET TELEMETRY <strong>{units.filter(u=>u.positionFlag==="CURRENT_FIX").length}/{units.length} GPS FIX</strong><small>{units.filter(u=>u.alertType!=="NONE").length} reported alerts · prototype</small></div><div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Vision"},{id:"OSM_DARK",label:"Command"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={offline} onClick={()=>setOffline(v=>!v)}>Offline</button><button aria-pressed={follow} disabled={!selectedUnit?.gpsValid} onClick={()=>setFollow(v=>!v)}>Follow</button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Radar</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
         
-        <div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
+        {offline&&<div className="marine-warning">Offline schematic · approximate coast only · not for navigation</div>}<div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
       </div>
-      {selectedUnit && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{selectedUnit.lastFixTs ? formatRelativeAge(selectedUnit.lastFixTs,nowMs) : "Fix time unknown"}</span></div><div><small>NEAREST SHORE</small><strong>{selectedNearestShore?formatDistance(selectedNearestShore.haversine.distanceM):"Unavailable"}</strong><span>{selectedNearestShore?Math.round(selectedNearestShore.bearingDeg)+"° "+formatCompassCardinal(selectedNearestShore.bearingDeg):"No GPS fix"}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
+      {selectedUnit && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{selectedUnit.lastFixTs ? formatRelativeAge(selectedUnit.lastFixTs,nowMs) : "Fix time unknown"}</span></div><div><small>NEAREST SHORE</small><strong>{selectedNearestShore?formatDistance(selectedNearestShore.haversine.distanceM):"Unavailable"}</strong><span>{selectedNearestShore?Math.round(selectedNearestShore.bearingDeg)+"° "+formatCompassCardinal(selectedNearestShore.bearingDeg):"No GPS fix"}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryReported===false?"Unavailable":selectedUnit.batteryPct+"%"}</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
       {selectedUnit && <div className="marine-inspector"><div><small>GPS SATELLITES</small><strong>{selectedUnit.satellites ?? "—"}</strong><span>Reported count</span></div><div><small>HDOP</small><strong>{selectedUnit.hdop?.toFixed(1) ?? "—"}</strong><span>Geometry, not accuracy in metres</span></div><div><small>SPEED OVER GROUND</small><strong>{selectedUnit.gpsValid && selectedUnit.speedReported !== false ? selectedUnit.speedKnots.toFixed(1)+" kn" : "—"}</strong></div><div><small>COURSE OVER GROUND</small><strong>{selectedUnit.gpsValid && selectedUnit.courseReported !== false ? Math.round(selectedUnit.headingDeg)+"°" : "—"}</strong><span>Not compass heading</span></div></div>}
       {showRangeRings && <p className="marine-note">Radar rings show geographic reference distances only, not verified radio coverage.</p>}
     </section>

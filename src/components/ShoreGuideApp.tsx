@@ -64,7 +64,7 @@ export function ShoreGuideApp() {
     useState<TelemetrySourceMode>("PI_BACKEND");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [nowMs, setNowMs] = useState<number>(SSR_BASELINE_TS);
-  const units: FishermanUnit[] = React.useMemo(() => controllerStatus?.mode === "LIVE" ? reportedUnits.map(u => u.gpsValid && nowMs - u.lastFixTs > 60000 ? {...u, gpsValid:false, positionFlag:"STORED_LAST_KNOWN"} : u) : reportedUnits, [reportedUnits, controllerStatus?.mode, nowMs]);
+  const units: FishermanUnit[] = React.useMemo(() => controllerStatus?.mode === "LIVE" ? reportedUnits.map(u => u.gpsValid && Math.floor(nowMs/5000)*5000 - u.lastFixTs > 60000 ? {...u, gpsValid:false, positionFlag:"STORED_LAST_KNOWN"} : u) : reportedUnits, [reportedUnits, controllerStatus?.mode, Math.floor(nowMs/5000)]);
   const [modalAlertId, setModalAlertId] = useState<string | null>(null);
   const [showHero, setShowHero] = useState<boolean>(false);
   const [demoMenuOpen, setDemoMenuOpen] = useState<boolean>(false);
@@ -236,7 +236,7 @@ export function ShoreGuideApp() {
   const modalAlert = useMemo(
     () =>
       modalAlertId
-        ? alerts.find((a) => a.id === modalAlertId && a.status === "ACTIVE") ?? null
+        ? alerts.find((a) => a.id === modalAlertId && a.status !== "RESCUED") ?? null
         : null,
     [alerts, modalAlertId]
   );
