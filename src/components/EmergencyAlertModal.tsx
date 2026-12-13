@@ -50,8 +50,8 @@ export function EmergencyAlertModal({
   const label =
     alert.alertType === "SOS_MANUAL"
       ? "Manual SOS Distress (GPIO32 → GND)"
-      : alert.alertType === "FALL_DETECTED"
-        ? "Overboard / Fall Impact (MPU6050)"
+      : alert.alertType === "BOAT_DAMAGE_SUSPECTED"
+        ? "Suspected Boat Damage / Capsize (MPU6050)"
         : "Prolonged Immobility Alert (MPU6050)";
 
   return (
@@ -69,7 +69,7 @@ export function EmergencyAlertModal({
             <div className="w-10 h-10 rounded-2xl bg-[#ea2845] text-white flex items-center justify-center shrink-0 animate-pulse">
               {alert.alertType === "SOS_MANUAL" ? (
                 <Siren className="w-5 h-5" />
-              ) : alert.alertType === "FALL_DETECTED" ? (
+              ) : alert.alertType === "BOAT_DAMAGE_SUSPECTED" ? (
                 <AlertTriangle className="w-5 h-5" />
               ) : (
                 <Activity className="w-5 h-5" />

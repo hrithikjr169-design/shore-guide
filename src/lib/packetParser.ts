@@ -10,8 +10,8 @@ export function normalizeAlertType(raw?: string): AlertType {
   if (upper === "SOS" || upper === "SOS_MANUAL" || upper === "MANUAL_SOS") {
     return "SOS_MANUAL";
   }
-  if (upper === "FALL" || upper === "FALL_DETECTED") {
-    return "FALL_DETECTED";
+  if (upper === "FALL" || upper === "FALL_DETECTED" || upper === "BOAT_DAMAGE_SUSPECTED") {
+    return "BOAT_DAMAGE_SUSPECTED";
   }
   if (upper === "IMMOBILE" || upper === "IMMOBILITY") {
     return "IMMOBILITY";

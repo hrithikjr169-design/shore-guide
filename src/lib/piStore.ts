@@ -347,7 +347,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
           ...u,
           alertType: cmd.alertType,
           lastPacketTs: ts,
-          accelG: cmd.alertType === "FALL_DETECTED" ? 3.24 : u.accelG,
+          accelG: cmd.alertType === "BOAT_DAMAGE_SUSPECTED" ? 3.24 : u.accelG,
           immobileSeconds: cmd.alertType === "IMMOBILITY" ? 120 : u.immobileSeconds,
         };
         recordAlert(nextUnit, cmd.alertType, "Live Demo Mode (Pi Backend)", ts);

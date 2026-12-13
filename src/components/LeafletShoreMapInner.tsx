@@ -214,8 +214,8 @@ export default function LeafletShoreMapInner({
       const badgeText = hasAlert
         ? unit.alertType === "SOS_MANUAL"
           ? "SOS!"
-          : unit.alertType === "FALL_DETECTED"
-            ? "FALL!"
+          : unit.alertType === "BOAT_DAMAGE_SUSPECTED"
+            ? "DAMAGE!"
             : "IMMOB!"
         : isStale
           ? "STORED"

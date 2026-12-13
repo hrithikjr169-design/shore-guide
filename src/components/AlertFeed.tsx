@@ -35,8 +35,8 @@ const ALERT_BADGE: Record<
     className: "bg-[#ea2845] text-white border-[#ea2845]",
     icon: Siren,
   },
-  FALL_DETECTED: {
-    label: "FALL DETECTED",
+  BOAT_DAMAGE_SUSPECTED: {
+    label: "SUSPECTED BOAT DAMAGE / CAPSIZE",
     pinHint: "MPU6050 Impact",
     className: "bg-[#ea2845]/20 text-[#f47a87] border-[#ea2845]/45",
     icon: AlertTriangle,
@@ -110,7 +110,7 @@ export function AlertFeed({
             >
               <option value="ALL">All Triggers</option>
               <option value="SOS_MANUAL">Manual SOS</option>
-              <option value="FALL_DETECTED">Fall Detection</option>
+              <option value="BOAT_DAMAGE_SUSPECTED">Boat Damage / Capsize</option>
               <option value="IMMOBILITY">Immobility</option>
             </select>
           </div>
@@ -119,7 +119,7 @@ export function AlertFeed({
         <div className="divide-y divide-white/10 max-h-[380px] overflow-y-auto">
           {filtered.length === 0 ? (
             <div className="p-8 text-center nest-mono text-xs text-white/55">
-              No alert events logged yet. Use the Live Demo Mode panel above to trigger a test SOS, Fall, or Immobility packet.
+              No alert events logged yet. Use the Live Demo Mode panel above to trigger a test SOS, Boat Damage, or Immobility packet.
             </div>
           ) : (
             filtered.map((alert) => {

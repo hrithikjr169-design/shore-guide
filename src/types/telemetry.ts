@@ -1,4 +1,4 @@
-export type AlertType = "NONE" | "SOS_MANUAL" | "FALL_DETECTED" | "IMMOBILITY";
+export type AlertType = "NONE" | "SOS_MANUAL" | "BOAT_DAMAGE_SUSPECTED" | "IMMOBILITY";
 
 export type PositionFlag = "CURRENT_FIX" | "STORED_LAST_KNOWN" | "NO_FIX";
 
@@ -71,7 +71,7 @@ export interface IncomingTelemetryPacket {
   lon?: number;
   gpsValid?: boolean;
   positionFlag?: PositionFlag;
-  alert?: AlertType | "SOS" | "FALL" | "IMMOBILE" | "OK";
+  alert?: AlertType | "SOS" | "FALL" | "FALL_DETECTED" | "IMMOBILE" | "OK";
   heading?: number;
   speedKnots?: number;
   bat?: number;
