@@ -46,6 +46,12 @@ type ActiveTab = "MAP" | "SIMULATOR" | "HARDWARE" | "OVERVIEW";
 const SSR_BASELINE_TS = 1791900000000;
 
 export function ShoreGuideApp() {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    const saved = localStorage.getItem("shore-theme");
+    if (saved === "light" || saved === "dark") setTheme(saved);
+    else if (window.matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark");
+  }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>("MAP");
   const [units, setUnits] = useState<FishermanUnit[]>(() =>
     createInitialFleet(SSR_BASELINE_TS)
@@ -61,7 +67,7 @@ export function ShoreGuideApp() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [nowMs, setNowMs] = useState<number>(SSR_BASELINE_TS);
   const [modalAlertId, setModalAlertId] = useState<string | null>(null);
-  const [showHero, setShowHero] = useState<boolean>(true);
+  const [showHero, setShowHero] = useState<boolean>(false);
   const [demoMenuOpen, setDemoMenuOpen] = useState<boolean>(false);
   const [copiedCmd, setCopiedCmd] = useState<boolean>(false);
   const [navGlow, setNavGlow] = useState<{ x: number; y: number }>({
@@ -244,7 +250,7 @@ export function ShoreGuideApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#050303] text-white">
+    <div data-shore-theme={theme} className="premium-shore min-h-screen flex flex-col">
       {/* Priority Emergency Alert Modal */}
       <EmergencyAlertModal
         alert={modalAlert}
@@ -303,7 +309,7 @@ export function ShoreGuideApp() {
       {/* Section 01 Framed Crimson Aurora Hero + Floating Glass Pill Navbar */}
       <div className="p-3 sm:p-6 lg:p-8 pb-0">
         <section className="nest-aurora-panel border border-white/10">
-          <NestAuroraBackground />
+
 
           <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-8 pt-6 pb-8 space-y-10">
             {/* Floating Glass Pill Navbar */}
@@ -377,6 +383,7 @@ export function ShoreGuideApp() {
 
                 {/* Actions */}
                 <div className="flex items-center gap-2 relative">
+                  <button type="button" className="premium-theme-toggle" aria-label="Switch color theme" onClick={() => { const next = theme === "light" ? "dark" : "light"; setTheme(next); localStorage.setItem("shore-theme", next); }}>{theme === "light" ? "☾ Dark" : "☀ Light"}</button>
                   <button
                     type="button"
                     onClick={() => setSoundEnabled((s) => !s)}
@@ -406,7 +413,7 @@ export function ShoreGuideApp() {
                       }}
                       className="px-3 h-full hover:bg-[#d01e39] transition-colors font-semibold whitespace-nowrap"
                     >
-                      Trigger SOS
+                      Demo SOS
                     </button>
                     <button
                       type="button"
@@ -564,6 +571,7 @@ export function ShoreGuideApp() {
           </div>
         )}
 
+        <header className="premium-heading"><p>SHORE OPERATIONS / PROTOTYPE</p><h1>{activeTab === "MAP" ? "Fleet overview" : activeTab === "SIMULATOR" ? "Navigation simulator" : activeTab === "HARDWARE" ? "Hardware reference" : "Project overview"}</h1><p>Coastal safety · Muttathara to Vizhinjam</p></header>
         {/* Section 03 Gradient-Border KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="nest-card-border">
@@ -637,6 +645,26 @@ export function ShoreGuideApp() {
         {/* Tab 1: Live Map & Multi-ESP32 Tracker */}
         {activeTab === "MAP" && (
           <div className="space-y-6">
+            <div className="grid xl:grid-cols-12 gap-6 items-start">
+              <div className="xl:col-span-8">
+                <ShoreMap
+                  units={units}
+                  selectedUnitId={selectedUnitId}
+                  onSelectUnit={setSelectedUnitId}
+                  nowMs={nowMs}
+                />
+              </div>
+              <div className="xl:col-span-4">
+                <DeviceFleetList
+                  units={units}
+                  selectedUnitId={selectedUnitId}
+                  onSelectUnit={setSelectedUnitId}
+                  nowMs={nowMs}
+                />
+              </div>
+            </div>
+
+            <details className="premium-controls"><summary>Simulation & connection controls</summary>
             <SimulationControlPanel
               units={units}
               selectedUnitId={selectedUnitId}
@@ -679,25 +707,7 @@ export function ShoreGuideApp() {
               }}
             />
 
-            <div className="grid xl:grid-cols-12 gap-6 items-start">
-              <div className="xl:col-span-8">
-                <ShoreMap
-                  units={units}
-                  selectedUnitId={selectedUnitId}
-                  onSelectUnit={setSelectedUnitId}
-                  nowMs={nowMs}
-                />
-              </div>
-              <div className="xl:col-span-4">
-                <DeviceFleetList
-                  units={units}
-                  selectedUnitId={selectedUnitId}
-                  onSelectUnit={setSelectedUnitId}
-                  nowMs={nowMs}
-                />
-              </div>
-            </div>
-
+            </details>
             <AlertFeed
               alerts={alerts}
               nowMs={nowMs}
