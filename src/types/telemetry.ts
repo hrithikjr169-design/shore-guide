@@ -44,6 +44,7 @@ export interface FishermanUnit {
   immobileSeconds: number;
   trail: TrackPoint[];
   sourceLabel?: string;
+  simulated?: boolean;
 }
 
 export interface AlertEvent {
