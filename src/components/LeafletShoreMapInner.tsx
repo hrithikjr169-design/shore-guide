@@ -83,6 +83,13 @@ export default function LeafletShoreMapInner({
     });
 
     map.attributionControl.setPrefix("Shore Guide · schematic coastline · not for navigation");
+    const coordinateControl = new L.Control({position:"bottomright"});
+    coordinateControl.onAdd = () => {
+      const el = L.DomUtil.create("div","marine-coordinates");
+      const update = () => {const p=map.getCenter();el.textContent="Map center · "+p.lat.toFixed(5)+"°, "+p.lng.toFixed(5)+"°";};
+      map.on("move",update);update();return el;
+    };
+    coordinateControl.addTo(map);
     const staticGroup = L.layerGroup().addTo(map);
     const dynamicGroup = L.layerGroup().addTo(map);
 
@@ -181,7 +188,7 @@ export default function LeafletShoreMapInner({
     if (!group) return;
     group.clearLayers();
 
-    if (selectedUnit && selectedNearestShore) {
+    if (selectedUnit && selectedUnit.positionFlag !== "NO_FIX" && selectedNearestShore) {
       L.polyline(
         [
           [selectedActiveLat, selectedActiveLon],
@@ -204,6 +211,7 @@ export default function LeafletShoreMapInner({
     }
 
     for (const unit of units) {
+      if (unit.positionFlag === "NO_FIX") continue;
       const lat = unit.gpsValid ? unit.lat : unit.storedLat;
       const lon = unit.gpsValid ? unit.lon : unit.storedLon;
       const isSelected = unit.id === selectedUnitId;
@@ -318,7 +326,7 @@ export default function LeafletShoreMapInner({
         
         <div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
       </div>
-      {selectedUnit && selectedNearestShore && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedActiveLat.toFixed(4)}°, {selectedActiveLon.toFixed(4)}°</strong><span>{formatRelativeAge(selectedUnit.lastFixTs,nowMs)}</span></div><div><small>NEAREST SHORE</small><strong>{formatDistance(selectedNearestShore.haversine.distanceM)}</strong><span>{Math.round(selectedNearestShore.bearingDeg)}° {formatCompassCardinal(selectedNearestShore.bearingDeg)}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
+      {selectedUnit && selectedNearestShore && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{formatRelativeAge(selectedUnit.lastFixTs,nowMs)}</span></div><div><small>NEAREST SHORE</small><strong>{formatDistance(selectedNearestShore.haversine.distanceM)}</strong><span>{Math.round(selectedNearestShore.bearingDeg)}° {formatCompassCardinal(selectedNearestShore.bearingDeg)}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
       {showRangeRings && <p className="marine-note">Range rings are reference distances only; sea trials pending.</p>}
     </section>
   );
