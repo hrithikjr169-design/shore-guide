@@ -324,7 +324,7 @@ export function ShoreGuideApp() {
                   Active ESP32 Nodes
                 </div>
                 <div className="text-2xl font-semibold text-white mt-1">
-                  {units.length} Wearables
+                  {units.length} Boat-mounted units
                 </div>
               </div>
               <Radio className="w-5 h-5 text-[#ea2845]" />
