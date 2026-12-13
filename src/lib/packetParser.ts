@@ -58,24 +58,23 @@ export function parseIncomingLine(
       const id = String(parsed.id ?? parsed.deviceId ?? "").trim();
       if (!id) return null;
 
+      const coordinate = (v: unknown, max: number) => {
+        if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return undefined;
+        const n = Number(v);
+        return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined;
+      };
+      const lat = coordinate(parsed.lat, 90);
+      const lon = coordinate(parsed.lon, 180);
+      const flag = normalizePositionFlag(String(parsed.positionFlag ?? parsed.posFlag ?? ""), typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined);
+      const positionFlag = lat === undefined || lon === undefined ? "NO_FIX" : flag;
       return {
         id,
         fisherman: parsed.fisherman ? String(parsed.fisherman) : undefined,
         boatName: parsed.boatName ? String(parsed.boatName) : undefined,
-        lat: typeof parsed.lat === "number" ? parsed.lat : Number(parsed.lat) || undefined,
-        lon: typeof parsed.lon === "number" ? parsed.lon : Number(parsed.lon) || undefined,
-        gpsValid:
-          typeof parsed.gpsValid === "boolean"
-            ? parsed.gpsValid
-            : parsed.posFlag === "CUR" || parsed.posFlag === "CURRENT_FIX",
-        positionFlag: normalizePositionFlag(
-          parsed.positionFlag
-            ? String(parsed.positionFlag)
-            : parsed.posFlag
-              ? String(parsed.posFlag)
-              : undefined,
-          typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined
-        ),
+        lat,
+        lon,
+        gpsValid: positionFlag === "CURRENT_FIX",
+        positionFlag,
         alert: normalizeAlertType(
           parsed.alert ? String(parsed.alert) : parsed.alertType ? String(parsed.alertType) : undefined
         ),
