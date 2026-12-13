@@ -2,8 +2,9 @@ import { getPiSnapshot, subscribePiEvents } from "@/lib/piStore";
 
 export async function GET(request: Request) {
   const token = process.env.SHORE_GUIDE_API_TOKEN;
-  if (!token || request.headers.get("authorization") !== "Bearer " + token) {
-    return new Response(JSON.stringify({ok:false,error:"Unauthorized"}), {status:401,headers:{"Content-Type":"application/json"}});
+  const auth = request.headers.get("authorization");
+  if (!token || (auth !== "Bearer " + token && auth !== "Basic " + Buffer.from("operator:" + token).toString("base64"))) {
+    return new Response(JSON.stringify({ok:false,error:"Unauthorized"}), {status:401,headers:{"Content-Type":"application/json","WWW-Authenticate": "Basic realm=\"Shore Guide\""}});
   }
 
   const encoder = new TextEncoder();
