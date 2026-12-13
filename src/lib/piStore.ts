@@ -75,6 +75,7 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
           persisted: true,
         };
       }
+      if (liveStation) throw new Error("Invalid state schema");
     }
   } catch {
     if (liveStation) throw new Error("Cannot read live station state; inspect state file before restarting");
@@ -115,9 +116,10 @@ function getContainer(): PiStoreContainer {
 
 export function getPiSnapshot(): PiStateSnapshot {
   const c = getContainer();
+  const now = Date.now();
   return {
-    units: c.state.units,
-    alerts: c.state.alerts,
+    units: liveStation ? c.state.units.map(u => u.gpsValid && now-u.lastFixTs > 60000 ? {...u,gpsValid:false,positionFlag:"STORED_LAST_KNOWN" as const} : u) : c.state.units,
+    alerts: liveStation ? c.state.alerts.map(a => a.positionFlag === "CURRENT_FIX" && now-(a.positionTs ?? a.timestamp)>60000 ? {...a,positionFlag:"STORED_LAST_KNOWN" as const} : a) : c.state.alerts,
     serverTimeMs: Date.now(),
     controller: {
       mode: liveStation ? "LIVE" : "DEMO",
@@ -226,7 +228,8 @@ function recordAlert(
   unit: FishermanUnit,
   alertType: Exclude<AlertType, "NONE">,
   source: string,
-  ts: number
+  ts: number,
+  eventId?: string
 ) {
   const c = getContainer();
   const event: AlertEvent = {
@@ -239,11 +242,14 @@ function recordAlert(
     lon: unit.gpsValid ? unit.lon : unit.storedLon,
     positionFlag: unit.positionFlag,
     timestamp: ts,
+    positionTs: unit.lastFixTs || undefined,
+    eventId,
     rssiDbm: unit.rssiDbm,
     status: "ACTIVE",
     source,
   };
-  c.state.alerts = [event, ...c.state.alerts].slice(0, 80);
+  const all = [event, ...c.state.alerts];
+  c.state.alerts = liveStation ? all.filter(a=>a.status!=="RESCUED").concat(all.filter(a=>a.status==="RESCUED").slice(0,500)) : all.slice(0,80);
 }
 
 export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?: { id: string; ts: number }): PiStateSnapshot {
@@ -262,13 +268,19 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
   const idx = c.state.units.findIndex((u) => u.id === packet.id);
+  if (liveStation && idx >= 0 && ts < c.state.units[idx].lastPacketTs) {
+    // Preserve late distress reports without replacing the newest vessel readings.
+    if (alertType !== "NONE" && !c.state.alerts.some(a=>a.deviceId===packet.id && a.alertType===alertType && (a.status!=="RESCUED" || (!!packet.eventId && a.eventId===packet.eventId)))) recordAlert(c.state.units[idx],alertType,sourceLabel,ts,packet.eventId);
+    if (receipt) c.state.recentPacketIds=[...(c.state.recentPacketIds??[]).slice(-999),receipt.id];
+    c.state.totalPacketsRx++; emitSnapshot(); return getPiSnapshot();
+  }
   if (idx >= 0) {
     const existing = c.state.units[idx];
     const nextLat = packet.lat ?? existing.lat;
     const nextLon = packet.lon ?? existing.lon;
     const newerFix = !liveStation || sampleTs >= existing.lastFixTs;
     const useCurrentFix = gpsValid && newerFix;
-    const useStoredFix = posFlag === "STORED_LAST_KNOWN" && hasCoords && newerFix;
+    const useStoredFix = posFlag === "STORED_LAST_KNOWN" && hasCoords && newerFix && (!liveStation || packet.fixAgeMs !== undefined || existing.lastFixTs === 0);
     const effectiveFlag = liveStation && (!hasCoords || posFlag === "NO_FIX") && (existing.lastFixTs > 0 || existing.positionFlag === "STORED_LAST_KNOWN") ? "STORED_LAST_KNOWN" : liveStation && !hasCoords ? "NO_FIX" : !newerFix && hasCoords ? existing.positionFlag : posFlag;
     const updated: FishermanUnit = {
       ...existing,
@@ -284,6 +296,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       lastPacketTs: ts,
       headingDeg: packet.heading ?? existing.headingDeg,
       speedKnots: packet.speedKnots ?? existing.speedKnots,
+      batteryReported: liveStation ? packet.bat !== undefined : undefined,
       batteryV: packet.bat ?? existing.batteryV,
       batteryPct: packet.bat
         ? Math.max(0, Math.min(100, Math.round(((packet.bat - 3.3) / 0.9) * 100)))
@@ -308,8 +321,8 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       sourceLabel,
     };
     c.state.units[idx] = updated;
-    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && a.status !== "RESCUED"))) {
-      recordAlert(updated, alertType, sourceLabel, ts);
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && (a.status !== "RESCUED" || (!!packet.eventId && a.eventId === packet.eventId))))) {
+      recordAlert(updated, alertType, sourceLabel, ts, packet.eventId);
     }
   } else {
     const lat = packet.lat ?? (liveStation ? 0 : 8.435);
@@ -329,6 +342,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       lastPacketTs: ts,
       headingDeg: packet.heading ?? (liveStation ? 0 : 45),
       speedKnots: packet.speedKnots ?? (liveStation ? 0 : 1.2),
+      batteryReported: liveStation ? packet.bat !== undefined : undefined,
       batteryV: batV,
       batteryPct: Math.max(0, Math.min(100, Math.round(((batV - 3.3) / 0.9) * 100))),
       rssiDbm: packet.rssi ?? (liveStation ? 0 : -82),
@@ -349,14 +363,20 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
       sourceLabel,
     };
     c.state.units = [created, ...c.state.units];
-    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && a.status !== "RESCUED"))) {
-      recordAlert(created, alertType, sourceLabel, ts);
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && (a.status !== "RESCUED" || (!!packet.eventId && a.eventId === packet.eventId))))) {
+      recordAlert(created, alertType, sourceLabel, ts, packet.eventId);
     }
   }
 
+  if (liveStation) {
+    const unit = c.state.units.find(u=>u.id===packet.id)!;
+    c.state.alerts = c.state.alerts.map(a => a.deviceId===unit.id && a.status!=="RESCUED" && unit.positionFlag!=="NO_FIX" && unit.lastFixTs >= (a.positionTs ?? 0) ? {...a,lat:unit.gpsValid?unit.lat:unit.storedLat,lon:unit.gpsValid?unit.lon:unit.storedLon,positionFlag:unit.positionFlag,positionTs:unit.lastFixTs,rssiDbm:unit.rssiDbm} : a);
+    const open = c.state.alerts.find(a=>a.deviceId===unit.id && a.status!=="RESCUED");
+    unit.alertType = open?.alertType ?? "NONE";
+  }
   if (receipt) c.state.recentPacketIds = [...(c.state.recentPacketIds ?? []).slice(-999), receipt.id];
   c.state.totalPacketsRx += 1;
-  c.state.lastPacketAt = ts;
+  c.state.lastPacketAt = Math.max(c.state.lastPacketAt ?? 0,ts);
   c.state.lastSource = sourceLabel;
   emitSnapshot();
   return getPiSnapshot();
@@ -484,7 +504,7 @@ export function updateAlertStatusOnPi(
 
   if (target && status === "RESCUED") {
     c.state.units = c.state.units.map((u) =>
-      u.id === target.deviceId ? { ...u, alertType: "NONE", accelG: 1.0 } : u
+      u.id === target.deviceId ? { ...u, alertType: c.state.alerts.find(a=>a.deviceId===u.id && a.status!=="RESCUED")?.alertType ?? "NONE" } : u
     );
   }
 

@@ -57,7 +57,7 @@ export function parseIncomingLine(
       const parsed = JSON.parse(line) as Record<string, unknown>;
       const rawId = parsed.id ?? parsed.deviceId;
       const id = typeof rawId === "string" ? rawId.trim() : "";
-      if (!id) return null;
+      if (!id || (parsed.fixAgeMs !== undefined && (typeof parsed.fixAgeMs !== "number" || !Number.isSafeInteger(parsed.fixAgeMs) || parsed.fixAgeMs < 0))) return null;
 
       return {
         id,
@@ -89,6 +89,7 @@ export function parseIncomingLine(
         abnormalTilt: typeof parsed.abnormalTilt === "boolean" ? parsed.abnormalTilt : undefined,
         mainPowerFailure: typeof parsed.mainPowerFailure === "boolean" ? parsed.mainPowerFailure : undefined,
         severeImpact: typeof parsed.severeImpact === "boolean" ? parsed.severeImpact : undefined,
+        eventId: typeof parsed.eventId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.eventId) ? parsed.eventId : undefined,
         fixAgeMs: typeof parsed.fixAgeMs === "number" && Number.isSafeInteger(parsed.fixAgeMs) && parsed.fixAgeMs >= 0 ? parsed.fixAgeMs : undefined,
         satellites: typeof parsed.satellites === "number" && Number.isInteger(parsed.satellites) && parsed.satellites >= 0 && parsed.satellites <= 255 ? parsed.satellites : undefined,
         hdop: typeof parsed.hdop === "number" && Number.isFinite(parsed.hdop) && parsed.hdop >= 0 ? parsed.hdop : undefined,

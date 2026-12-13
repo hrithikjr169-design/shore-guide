@@ -22,6 +22,9 @@ SHORE_GUIDE_INGEST_TOKEN=$(openssl rand -hex 32)
 EOF
   chmod 0600 /etc/shore-guide/station.env
 fi
+if ! grep -q "^SHORE_GUIDE_OPERATOR_TOKEN=" /etc/shore-guide/station.env; then
+  printf "SHORE_GUIDE_OPERATOR_TOKEN=%s\n" "$(openssl rand -hex 24)" >> /etc/shore-guide/station.env
+fi
 if [[ "$root" == /opt/shore-guide ]]; then echo "Run installer from a separate checkout"; exit 1; fi
 systemctl stop shore-guide-bridge.service shore-guide.service 2>/dev/null || true
 rsync -a --exclude=.git --exclude=node_modules --exclude=.next --exclude=.venv --exclude='.env*' --exclude='*.sqlite3*' --exclude='.shore-guide*' "$root/" /opt/shore-guide/

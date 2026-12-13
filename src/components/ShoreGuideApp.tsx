@@ -206,10 +206,12 @@ export function ShoreGuideApp() {
     status: RescueStatus,
     operatorNote?: string
   ) => {
+    const token = controllerStatus?.mode === "LIVE" ? window.prompt("Enter shore station operator token") : "";
+    if (controllerStatus?.mode === "LIVE" && !token) return;
     try {
       const res = await fetch("/api/alerts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? {Authorization:"Bearer "+token}: {}) },
         body: JSON.stringify({ alertId, status, operatorNote }),
       });
       if (res.ok) {
@@ -217,9 +219,9 @@ export function ShoreGuideApp() {
         if (data.snapshot) {
           applySnapshot(data.snapshot, false);
         }
-      }
+      } else {window.alert("Alert update failed. Check operator authorization and station storage."); return;}
     } catch {
-      // ignore
+      window.alert("Station unavailable. Alert was not confirmed."); return;
     }
     if (modalAlertId === alertId && status !== "ACTIVE") {
       setModalAlertId(null);
@@ -227,7 +229,7 @@ export function ShoreGuideApp() {
   };
 
   const activeAlerts = useMemo(
-    () => alerts.filter((a) => a.status === "ACTIVE"),
+    () => alerts.filter((a) => a.status !== "RESCUED"),
     [alerts]
   );
 

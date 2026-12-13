@@ -51,6 +51,7 @@ export interface FishermanUnit {
   sourceLabel?: string;
   satellites?: number;
   hdop?: number;
+  batteryReported?: boolean;
   courseReported?: boolean;
   speedReported?: boolean;
 }
@@ -68,6 +69,8 @@ export interface AlertEvent {
   rssiDbm: number;
   status: RescueStatus;
   source: string;
+  positionTs?: number;
+  eventId?: string;
   acknowledgedAt?: number;
   operatorNote?: string;
 }
@@ -93,6 +96,7 @@ export interface IncomingTelemetryPacket {
   mainPowerFailure?: boolean;
   severeImpact?: boolean;
   source?: string;
+  eventId?: string;
   fixAgeMs?: number;
   satellites?: number;
   hdop?: number;
