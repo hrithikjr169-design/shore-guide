@@ -38,7 +38,7 @@ const PERSIST_FILE = path.join(process.cwd(), ".shore-guide-pi-state.json");
 function createFreshState(): PersistedState {
   const now = Date.now();
   return {
-    units: createInitialFleet(now),
+    units: createInitialFleet(now).map(unit => ({ ...unit, simulated: true })),
     alerts: [],
     totalPacketsRx: 4,
     lastPacketAt: now,
@@ -133,9 +133,9 @@ export function getPiSnapshot(): PiStateSnapshot {
   };
 }
 
-function emitSnapshot() {
+function emitSnapshot(persist = true) {
   const c = getContainer();
-  c.persistenceEnabled = saveStateToDisk(c.state);
+  if (persist) c.persistenceEnabled = saveStateToDisk(c.state);
   const snap = getPiSnapshot();
   for (const listener of c.subscribers) {
     try {
@@ -158,7 +158,7 @@ export function ensurePiDriftLoop() {
     if (c.state.driftSpeed === 1 && tickCount % 2 !== 0) return;
 
     stepSimulationDriftInternal();
-    emitSnapshot();
+    emitSnapshot(false);
   }, 1500);
 }
 
@@ -166,7 +166,7 @@ function stepSimulationDriftInternal() {
   const c = getContainer();
   const ts = Date.now();
   c.state.units = c.state.units.map((unit, idx) => {
-    if (unit.sourceLabel !== "Pi Demo Simulator" && !unit.sourceLabel.startsWith("Demo")) return unit;
+    if (unit.simulated !== true) return unit;
     const headingDelta = ((idx % 2 === 0 ? 1 : -1) * 3.5) % 360;
     const nextHeading = normalizeAngle(unit.headingDeg + headingDelta);
     const rad = (nextHeading * Math.PI) / 180;
@@ -251,7 +251,8 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
   const gpsValid = posFlag === "CURRENT_FIX";
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
-  const idx = c.state.units.findIndex((u) => u.id === packet.id);
+  c.state.units = c.state.units.filter(u => !(u.simulated === true && u.id === packet.id));
+  const idx = c.state.units.findIndex((u) => u.id === packet.id && u.simulated !== true);
   if (idx >= 0) {
     const existing = c.state.units[idx];
     const nextLat = packet.lat ?? existing.lat;
@@ -283,6 +284,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
         ? [...existing.trail.slice(-19), { lat: nextLat, lon: nextLon, ts }]
         : existing.trail,
       sourceLabel,
+      simulated: false,
     };
     c.state.units[idx] = updated;
     if (alertType !== "NONE") {
@@ -342,10 +344,14 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
   const c = getContainer();
   const ts = Date.now();
 
+  if ("deviceId" in cmd && !c.state.units.some(u => u.id === cmd.deviceId && u.simulated === true)) throw new Error("Unknown simulation device");
+  if (cmd.type === "SET_AUTO_DRIFT" && typeof cmd.enabled !== "boolean") throw new Error("Invalid enabled");
+  if (cmd.type === "SET_DRIFT_SPEED" && cmd.speed !== 1 && cmd.speed !== 2) throw new Error("Invalid speed");
+  if (cmd.type === "TRIGGER_ALERT" && !["SOS_MANUAL", "FALL_DETECTED", "IMMOBILITY"].includes(cmd.alertType)) throw new Error("Invalid alert");
   switch (cmd.type) {
     case "TRIGGER_ALERT": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId) return u;
+        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
         const nextUnit: FishermanUnit = {
           ...u,
           alertType: cmd.alertType,
@@ -363,10 +369,10 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "CLEAR_DEVICE_ALERT": {
       c.state.units = c.state.units.map((u) =>
-        u.id === cmd.deviceId ? { ...u, alertType: "NONE", accelG: 1.0 } : u
+        u.id === cmd.deviceId && u.simulated === true ? { ...u, alertType: "NONE", accelG: 1.0 } : u
       );
       c.state.alerts = c.state.alerts.map((a) =>
-        a.deviceId === cmd.deviceId && a.status !== "RESCUED"
+        a.deviceId === cmd.deviceId && a.source === "Live Demo Mode (Pi Backend)" && a.status !== "RESCUED"
           ? { ...a, status: "RESCUED", acknowledgedAt: a.acknowledgedAt ?? ts }
           : a
       );
@@ -374,7 +380,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "TOGGLE_GPS_LOSS": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId) return u;
+        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
         const nextValid = !u.gpsValid;
         return {
           ...u,
@@ -388,7 +394,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "STEP_GPS_DRIFT": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId) return u;
+        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
         const nextLat = Number((u.lat - 0.0022).toFixed(5));
         const nextLon = Number((u.lon - 0.0028).toFixed(5));
         return {
@@ -417,7 +423,8 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
       break;
     }
     case "RESET_FLEET": {
-      c.state = createFreshState();
+      c.state.units = [...c.state.units.filter(u => u.simulated !== true), ...createFreshState().units.filter(u => !c.state.units.some(live => live.simulated !== true && live.id === u.id))];
+      c.state.alerts = c.state.alerts.filter(a => a.source !== "Live Demo Mode (Pi Backend)");
       break;
     }
   }
