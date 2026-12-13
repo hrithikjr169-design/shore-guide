@@ -12,6 +12,8 @@ Usage on Raspberry Pi:
 import argparse
 import sys
 import time
+import sqlite3
+import os
 
 try:
     import requests
@@ -30,19 +32,29 @@ def main() -> None:
         default="http://localhost:3000/api/telemetry",
         help="Backend telemetry endpoint URL",
     )
+    parser.add_argument("--queue", default="shore-guide-queue.sqlite3")
     args = parser.parse_args()
+    db = sqlite3.connect(args.queue)
+    db.execute("CREATE TABLE IF NOT EXISTS queue (id INTEGER PRIMARY KEY, raw TEXT NOT NULL)")
+    db.commit()
+    headers = {"Authorization": "Bearer " + os.environ["SHORE_GUIDE_DEVICE_TOKEN"]} if os.environ.get("SHORE_GUIDE_DEVICE_TOKEN") else {}
 
     print(f"[SHORE GUIDE Pi Bridge] Opening {args.port} @ {args.baud} baud...")
     with serial.Serial(args.port, args.baud, timeout=1) as ser:
         while True:
             try:
                 raw_line = ser.readline().decode("utf-8", errors="ignore").strip()
-                if not raw_line:
-                    continue
-                print(f"[RX LoRa] {raw_line}")
-                resp = requests.post(args.url, json={"raw": raw_line}, timeout=3)
-                if resp.status_code != 200:
-                    print(f"[WARN] Backend returned {resp.status_code}: {resp.text}")
+                if raw_line:
+                    db.execute("INSERT INTO queue(raw) VALUES (?)", (raw_line,))
+                    db.commit()
+                pending = db.execute("SELECT id, raw FROM queue ORDER BY id LIMIT 1").fetchone()
+                if pending:
+                    resp = requests.post(args.url, json={"raw": pending[1]}, headers=headers, timeout=3)
+                    if resp.ok:
+                        db.execute("DELETE FROM queue WHERE id = ?", (pending[0],))
+                        db.commit()
+                    else:
+                        print(f"[WARN] Packet retained: HTTP {resp.status_code}")
             except KeyboardInterrupt:
                 print("\n[SHORE GUIDE Pi Bridge] Stopping.")
                 break
