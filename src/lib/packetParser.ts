@@ -37,7 +37,7 @@ export function normalizePositionFlag(
   }
   if (gpsValid === true) return "CURRENT_FIX";
   if (gpsValid === false) return "STORED_LAST_KNOWN";
-  return "CURRENT_FIX";
+  return "NO_FIX";
 }
 
 /**
@@ -58,24 +58,23 @@ export function parseIncomingLine(
       const id = String(parsed.id ?? parsed.deviceId ?? "").trim();
       if (!id) return null;
 
+      const coordinate = (v: unknown, max: number) => {
+        if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return undefined;
+        const n = Number(v);
+        return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined;
+      };
+      const lat = coordinate(parsed.lat, 90);
+      const lon = coordinate(parsed.lon, 180);
+      const flag = normalizePositionFlag(String(parsed.positionFlag ?? parsed.posFlag ?? ""), typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined);
+      const positionFlag = lat === undefined || lon === undefined ? "NO_FIX" : flag;
       return {
         id,
         fisherman: parsed.fisherman ? String(parsed.fisherman) : undefined,
         boatName: parsed.boatName ? String(parsed.boatName) : undefined,
-        lat: typeof parsed.lat === "number" ? parsed.lat : Number(parsed.lat) || undefined,
-        lon: typeof parsed.lon === "number" ? parsed.lon : Number(parsed.lon) || undefined,
-        gpsValid:
-          typeof parsed.gpsValid === "boolean"
-            ? parsed.gpsValid
-            : parsed.posFlag === "CUR" || parsed.posFlag === "CURRENT_FIX",
-        positionFlag: normalizePositionFlag(
-          parsed.positionFlag
-            ? String(parsed.positionFlag)
-            : parsed.posFlag
-              ? String(parsed.posFlag)
-              : undefined,
-          typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined
-        ),
+        lat,
+        lon,
+        gpsValid: positionFlag === "CURRENT_FIX",
+        positionFlag,
         alert: normalizeAlertType(
           parsed.alert ? String(parsed.alert) : parsed.alertType ? String(parsed.alertType) : undefined
         ),
@@ -103,10 +102,14 @@ export function parseIncomingLine(
   const id = parts[0]?.trim();
   const lat = Number(parts[1]);
   const lon = Number(parts[2]);
-  if (!id || Number.isNaN(lat) || Number.isNaN(lon)) return null;
+  if (!id || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !parts[1]?.trim() || !parts[2]?.trim()) return null;
 
   const alert = normalizeAlertType(parts[3]);
   const posFlag = normalizePositionFlag(parts[4]);
+  if (line.includes("|") && parts.length === 6) {
+    const voltage = Number(parts[5].replace(/V$/i, ""));
+    return { id, lat, lon, alert, positionFlag: posFlag, gpsValid: posFlag === "CURRENT_FIX", bat: Number.isFinite(voltage) ? voltage : undefined, source: defaultSource };
+  }
   const heading = parts[5] !== undefined && !Number.isNaN(Number(parts[5])) ? Number(parts[5]) : undefined;
   const bat = parts[6] !== undefined && !Number.isNaN(Number(parts[6].replace("V", "")))
     ? Number(parts[6].replace("V", ""))
