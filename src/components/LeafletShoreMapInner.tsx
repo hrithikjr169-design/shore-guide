@@ -44,8 +44,8 @@ export default function LeafletShoreMapInner({
   const staticOverlayGroupRef = useRef<L.LayerGroup | null>(null);
   const dynamicGroupRef = useRef<L.LayerGroup | null>(null);
 
-  const [layerMode, setLayerMode] = useState<MapLayerMode>("OSM_LIGHT");
-  const [showRangeRings, setShowRangeRings] = useState(false);
+  const [layerMode, setLayerMode] = useState<MapLayerMode>("OSM_DARK");
+  const [showRangeRings, setShowRangeRings] = useState(true);
   const [showTrails, setShowTrails] = useState(true);
   
 
@@ -120,14 +120,14 @@ export default function LeafletShoreMapInner({
       for (const radiusM of [2000, 4000, 6000]) {
         L.circle([shoreBase.lat, shoreBase.lon], {
           radius: radiusM,
-          color: "#4285a8",
+          color: "#22b8cf",
           weight: 1,
-          opacity: 0.32,
-          dashArray: "6 6",
+          opacity: 0.65,
+          dashArray: "3 7",
           fill: false,
         })
           .bindTooltip(
-            `${radiusM / 1000} km LoRa ref (Phase 1 — sea trials pending)`,
+            `${radiusM / 1000} km distance reference (not radio coverage)`,
             { sticky: true }
           )
           .addTo(group);
@@ -209,7 +209,7 @@ export default function LeafletShoreMapInner({
           : "#ea2845"
         : isStale
           ? "#f59e0b"
-          : "#0071e3";
+          : "#0899cf";
 
       const badgeText = hasAlert
         ? unit.alertType === "SOS_MANUAL"
@@ -222,13 +222,14 @@ export default function LeafletShoreMapInner({
           : "";
 
       if (showTrails && unit.trail.length > 1) {
+        L.polyline(unit.trail.map((pt) => [pt.lat, pt.lon] as [number, number]), {color,weight:7,opacity:0.14,interactive:false}).addTo(group);
         L.polyline(
           unit.trail.map((pt) => [pt.lat, pt.lon] as [number, number]),
           {
             color,
-            weight: 1.8,
+            weight: 2.5,
             opacity: 0.6,
-            dashArray: "4 4",
+            
           }
         ).addTo(group);
       }
@@ -303,16 +304,16 @@ export default function LeafletShoreMapInner({
   };
 
   return (
-    <section className="marine-map">
-      <header className="marine-map-header"><div><p>COASTAL MONITOR</p><h2>Fleet map</h2><span>Muttathara – Vizhinjam · Geographic map</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
+    <section className="marine-map vision-map">
+      <header className="marine-map-header"><div><p>MARITIME COMMAND / 01</p><h2>Ocean intelligence</h2><span>Muttathara – Vizhinjam · Geographic tracking</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
       <div className={`marine-viewport ${layerMode==="OSM_DARK"?"sg-osm-dark":""}`}>
         <div ref={mapElRef} className="w-full h-full z-10"/>
-        <div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Light"},{id:"OSM_DARK",label:"Dark"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Range</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
+        <div className="vision-hud"><span className="vision-hud-dot"/> FLEET TELEMETRY <strong>{units.filter(u=>u.positionFlag==="CURRENT_FIX").length}/{units.length} GPS FIX</strong><small>{units.filter(u=>u.alertType!=="NONE").length} reported alerts · prototype</small></div><div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Vision"},{id:"OSM_DARK",label:"Command"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Radar</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
         
         <div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
       </div>
-      {selectedUnit && selectedNearestShore && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{formatRelativeAge(selectedUnit.lastFixTs,nowMs)}</span></div><div><small>NEAREST SHORE</small><strong>{formatDistance(selectedNearestShore.haversine.distanceM)}</strong><span>{Math.round(selectedNearestShore.bearingDeg)}° {formatCompassCardinal(selectedNearestShore.bearingDeg)}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
-      {showRangeRings && <p className="marine-note">Range rings are reference distances only; sea trials pending.</p>}
+      {selectedUnit && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{formatRelativeAge(selectedUnit.lastFixTs,nowMs)}</span></div><div><small>NEAREST SHORE</small><strong>{selectedNearestShore?formatDistance(selectedNearestShore.haversine.distanceM):"Unavailable"}</strong><span>{selectedNearestShore?Math.round(selectedNearestShore.bearingDeg)+"° "+formatCompassCardinal(selectedNearestShore.bearingDeg):"No GPS fix"}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
+      {showRangeRings && <p className="marine-note">Radar rings show geographic reference distances only, not verified radio coverage.</p>}
     </section>
   );
 }
