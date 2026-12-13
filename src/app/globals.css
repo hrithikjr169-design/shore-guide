@@ -436,3 +436,6 @@ body {
 .premium-shore .marine-viewport .leaflet-tile-pane,.premium-shore .marine-viewport.sg-osm-dark .leaflet-tile-pane{filter:none!important}
 .marine-tools>button,.marine-segment,.marine-legend{box-shadow:0 4px 18px #102b4020;backdrop-filter:blur(16px);background:color-mix(in srgb,var(--surface) 92%,transparent)}
 .marine-viewport .leaflet-control-attribution{font-size:10px}
+
+.premium-shore .marine-viewport .leaflet-tile-pane{filter:saturate(.65) contrast(.96)!important}
+.premium-shore .marine-viewport.sg-osm-dark .leaflet-tile-pane{filter:invert(93%) hue-rotate(175deg) brightness(88%) contrast(94%) saturate(60%)!important}
