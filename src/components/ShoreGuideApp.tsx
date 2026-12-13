@@ -17,6 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { MaritimeSafety } from "@/components/MaritimeSafety";
 import { AlertFeed } from "@/components/AlertFeed";
 import { DeviceFleetList } from "@/components/DeviceFleetList";
 import { EmergencyAlertModal } from "@/components/EmergencyAlertModal";
@@ -41,7 +42,7 @@ import type {
   TelemetrySourceMode,
 } from "@/types/telemetry";
 
-type ActiveTab = "MAP" | "SIMULATOR" | "HARDWARE" | "OVERVIEW";
+type ActiveTab = "SAFETY" | "MAP" | "SIMULATOR" | "HARDWARE" | "OVERVIEW";
 
 const SSR_BASELINE_TS = 1791900000000;
 
@@ -308,13 +309,13 @@ export function ShoreGuideApp() {
 
       <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">Prototype · Design preview</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
       <div className="apple-layout">
-      <aside className="apple-sidebar"><div className="apple-side-label">WORKSPACE</div>{([{id:"MAP",label:"Fleet monitor",icon:MapIcon},{id:"SIMULATOR",label:"Navigation",icon:Compass},{id:"HARDWARE",label:"Hardware",icon:Cpu},{id:"OVERVIEW",label:"About project",icon:Info}] as const).map(tab=><button key={tab.id} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}><tab.icon size={19}/>{tab.label}</button>)}<div className="apple-side-label">PREFERENCES</div><button onClick={()=>setSoundEnabled(v=>!v)}>{soundEnabled?<Volume2 size={19}/>:<VolumeX size={19}/>} {soundEnabled?"Audio enabled":"Audio muted"}</button><a href="/">Product overview</a></aside>
+      <aside className="apple-sidebar"><div className="apple-side-label">WORKSPACE</div>{([{id:"MAP",label:"Fleet monitor",icon:MapIcon},{id:"SAFETY",label:"Safety intelligence",icon:ShieldAlert},{id:"SIMULATOR",label:"Navigation",icon:Compass},{id:"HARDWARE",label:"Hardware",icon:Cpu},{id:"OVERVIEW",label:"About project",icon:Info}] as const).map(tab=><button key={tab.id} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}><tab.icon size={19}/>{tab.label}</button>)}<div className="apple-side-label">PREFERENCES</div><button onClick={()=>setSoundEnabled(v=>!v)}>{soundEnabled?<Volume2 size={19}/>:<VolumeX size={19}/>} {soundEnabled?"Audio enabled":"Audio muted"}</button><a href="/">Product overview</a></aside>
       {/* Main Content Workspace */}
       <main
         id="shore-live-workspace"
         className="apple-workspace min-w-0 space-y-6"
       >
-        <header className="premium-heading"><p>SHORE OPERATIONS / PROTOTYPE</p><h1>{activeTab === "MAP" ? "Fleet overview" : activeTab === "SIMULATOR" ? "Navigation simulator" : activeTab === "HARDWARE" ? "Hardware reference" : "Project overview"}</h1><p>Coastal safety · Muttathara to Vizhinjam</p></header>
+        <header className="premium-heading"><p>SHORE OPERATIONS / PROTOTYPE</p><h1>{activeTab === "SAFETY" ? "Safety intelligence" : activeTab === "MAP" ? "Fleet overview" : activeTab === "SIMULATOR" ? "Navigation simulator" : activeTab === "HARDWARE" ? "Hardware reference" : "Project overview"}</h1><p>Coastal safety · Muttathara to Vizhinjam</p></header>
         {/* Section 03 Gradient-Border KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="nest-card-border">
@@ -462,6 +463,7 @@ export function ShoreGuideApp() {
           </div>
         )}
 
+        {activeTab === "SAFETY" && <MaritimeSafety units={units} alerts={alerts} now={nowMs} selected={selectedUnitId} onSelect={setSelectedUnitId} onAck={(id)=>void handleUpdateAlertStatus(id,"ACKNOWLEDGED")} />}
         {/* Tab 2: Navigation & Alert Simulator */}
         {activeTab === "SIMULATOR" && (
           <NavigationSimulator units={units} selectedUnitId={selectedUnitId} />
