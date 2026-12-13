@@ -11,7 +11,7 @@ import {
   Maximize2,
   Radio,
 } from "lucide-react";
-import { COASTLINE_POLYLINE, SHORE_WAYPOINTS } from "@/data/coastline";
+import { SHORE_WAYPOINTS } from "@/data/coastline";
 import {
   findNearestCoastlinePoint,
   formatCompassCardinal,
@@ -62,7 +62,7 @@ export default function LeafletShoreMapInner({
     : DEFAULT_CENTER[1];
 
   const selectedNearestShore = useMemo(() => {
-    if (!selectedUnit) return null;
+    if (!selectedUnit || selectedUnit.positionFlag === "NO_FIX") return null;
     return findNearestCoastlinePoint(
       selectedActiveLat,
       selectedActiveLon,
@@ -82,7 +82,11 @@ export default function LeafletShoreMapInner({
       maxZoom: 16,
     });
 
-    map.attributionControl.setPrefix("Shore Guide · schematic coastline · not for navigation");
+    map.attributionControl.setPrefix("Shore Guide · not for navigation");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(map);
     const coordinateControl = new L.Control({position:"bottomright"});
     coordinateControl.onAdd = () => {
       const el = L.DomUtil.create("div","marine-coordinates");
@@ -110,25 +114,6 @@ export default function LeafletShoreMapInner({
     const group = staticOverlayGroupRef.current;
     if (!group) return;
     group.clearLayers();
-
-    const landCoords: [number, number][] = [
-      ...COASTLINE_POLYLINE,
-      [8.32, 77.12],
-      [8.56, 77.12],
-    ];
-    L.polygon(landCoords, {
-      color: "#4285a8",
-      weight: 1.5,
-      opacity: 0.85,
-      fillColor: layerMode === "OSM_DARK" ? "#283e42" : "#e8eee1",
-      fillOpacity: 1,
-    }).addTo(group);
-
-    L.polyline(COASTLINE_POLYLINE, {
-      color: "#4285a8",
-      weight: 1.5,
-      opacity: 0.8,
-    }).addTo(group);
 
     const shoreBase = SHORE_WAYPOINTS[0];
     if (showRangeRings) {
@@ -293,7 +278,7 @@ export default function LeafletShoreMapInner({
 
   const focusSelected = () => {
     const map = mapRef.current;
-    if (!map || !selectedUnit) return;
+    if (!map || !selectedUnit || selectedUnit.positionFlag === "NO_FIX") return;
     map.setView([selectedActiveLat, selectedActiveLon], Math.max(map.getZoom(), 13), {
       animate: true,
     });
@@ -303,7 +288,7 @@ export default function LeafletShoreMapInner({
     const map = mapRef.current;
     if (!map) return;
     const pts: [number, number][] = [
-      ...units.map(
+      ...units.filter(u=>u.positionFlag !== "NO_FIX").map(
         (u) =>
           [
             u.gpsValid ? u.lat : u.storedLat,
@@ -319,9 +304,9 @@ export default function LeafletShoreMapInner({
 
   return (
     <section className="marine-map">
-      <header className="marine-map-header"><div><p>COASTAL MONITOR</p><h2>Fleet map</h2><span>Muttathara – Vizhinjam · Offline schematic</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
+      <header className="marine-map-header"><div><p>COASTAL MONITOR</p><h2>Fleet map</h2><span>Muttathara – Vizhinjam · Geographic map</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
       <div className={`marine-viewport ${layerMode==="OSM_DARK"?"sg-osm-dark":""}`}>
-        <div ref={mapElRef} className="w-full h-full z-10"/><div className="marine-sea-label" aria-hidden="true">ARABIAN SEA</div><div className="marine-offline-label">OFFLINE BASEMAP · NOT FOR NAVIGATION</div>
+        <div ref={mapElRef} className="w-full h-full z-10"/>
         <div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Light"},{id:"OSM_DARK",label:"Dark"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Range</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
         
         <div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
