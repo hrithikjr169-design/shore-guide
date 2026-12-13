@@ -27,7 +27,7 @@ interface LeafletShoreMapInnerProps {
   nowMs: number;
 }
 
-type MapLayerMode = "OSM_DARK" | "OSM_LIGHT" | "OFFLINE_VECTOR";
+type MapLayerMode = "OSM_DARK" | "OSM_LIGHT";
 
 const DEFAULT_CENTER: [number, number] = [8.438, 76.922];
 const DEFAULT_ZOOM = 12;
@@ -40,14 +40,14 @@ export default function LeafletShoreMapInner({
 }: LeafletShoreMapInnerProps) {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+
   const staticOverlayGroupRef = useRef<L.LayerGroup | null>(null);
   const dynamicGroupRef = useRef<L.LayerGroup | null>(null);
 
   const [layerMode, setLayerMode] = useState<MapLayerMode>("OSM_LIGHT");
   const [showRangeRings, setShowRangeRings] = useState(false);
   const [showTrails, setShowTrails] = useState(true);
-  const [tileWarning, setTileWarning] = useState(false);
+  
 
   const selectedUnit = units.find((u) => u.id === selectedUnitId) ?? units[0];
   const selectedActiveLat = selectedUnit
@@ -78,8 +78,11 @@ export default function LeafletShoreMapInner({
       zoom: DEFAULT_ZOOM,
       zoomControl: true,
       attributionControl: true,
+      minZoom: 10,
+      maxZoom: 16,
     });
 
+    map.attributionControl.setPrefix("Shore Guide · schematic coastline · not for navigation");
     const staticGroup = L.layerGroup().addTo(map);
     const dynamicGroup = L.layerGroup().addTo(map);
 
@@ -90,42 +93,11 @@ export default function LeafletShoreMapInner({
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
+
       staticOverlayGroupRef.current = null;
       dynamicGroupRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-      tileLayerRef.current = null;
-    }
-
-    setTileWarning(false);
-
-    if (layerMode !== "OFFLINE_VECTOR") {
-      const tileLayer = L.tileLayer(
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          maxZoom: 18,
-        }
-      );
-      let errCount = 0;
-      tileLayer.on("tileerror", () => {
-        errCount += 1;
-        if (errCount >= 3) {
-          setTileWarning(true);
-        }
-      });
-      tileLayer.addTo(map);
-      tileLayerRef.current = tileLayer;
-    }
-  }, [layerMode]);
 
   useEffect(() => {
     const group = staticOverlayGroupRef.current;
@@ -140,9 +112,9 @@ export default function LeafletShoreMapInner({
     L.polygon(landCoords, {
       color: "#4285a8",
       weight: 1.5,
-      opacity: layerMode === "OFFLINE_VECTOR" ? 0.75 : 0.4,
-      fillColor: "#d9e5d8",
-      fillOpacity: layerMode === "OFFLINE_VECTOR" ? 0.9 : 0,
+      opacity: 0.85,
+      fillColor: layerMode === "OSM_DARK" ? "#283e42" : "#e8eee1",
+      fillOpacity: 1,
     }).addTo(group);
 
     L.polyline(COASTLINE_POLYLINE, {
@@ -339,11 +311,11 @@ export default function LeafletShoreMapInner({
 
   return (
     <section className="marine-map">
-      <header className="marine-map-header"><div><p>COASTAL MONITOR</p><h2>Fleet map</h2><span>Muttathara – Vizhinjam</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
+      <header className="marine-map-header"><div><p>COASTAL MONITOR</p><h2>Fleet map</h2><span>Muttathara – Vizhinjam · Offline schematic</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
       <div className={`marine-viewport ${layerMode==="OSM_DARK"?"sg-osm-dark":""}`}>
-        <div ref={mapElRef} className="w-full h-full z-10"/>
-        <div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Light"},{id:"OSM_DARK",label:"Dark"},{id:"OFFLINE_VECTOR",label:"Offline"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Range</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
-        {tileWarning && layerMode!=="OFFLINE_VECTOR" && <button className="marine-warning" onClick={()=>setLayerMode("OFFLINE_VECTOR")}>Map tiles unavailable · Switch to offline</button>}
+        <div ref={mapElRef} className="w-full h-full z-10"/><div className="marine-sea-label" aria-hidden="true">ARABIAN SEA</div><div className="marine-offline-label">OFFLINE BASEMAP · NOT FOR NAVIGATION</div>
+        <div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Light"},{id:"OSM_DARK",label:"Dark"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Range</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
+        
         <div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
       </div>
       {selectedUnit && selectedNearestShore && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedActiveLat.toFixed(4)}°, {selectedActiveLon.toFixed(4)}°</strong><span>{formatRelativeAge(selectedUnit.lastFixTs,nowMs)}</span></div><div><small>NEAREST SHORE</small><strong>{formatDistance(selectedNearestShore.haversine.distanceM)}</strong><span>{Math.round(selectedNearestShore.bearingDeg)}° {formatCompassCardinal(selectedNearestShore.bearingDeg)}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryPct}%</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
