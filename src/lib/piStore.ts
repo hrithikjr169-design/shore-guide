@@ -43,7 +43,7 @@ function createFreshState(): PersistedState {
     totalPacketsRx: 4,
     lastPacketAt: now,
     lastSource: "Pi Demo Simulator",
-    autoDriftEnabled: true,
+    autoDriftEnabled: false,
     driftSpeed: 1,
   };
 }
@@ -84,7 +84,8 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
 
 function saveStateToDisk(state: PersistedState): boolean {
   try {
-    fs.writeFileSync(PERSIST_FILE, JSON.stringify(state, null, 2), "utf8");
+    fs.writeFileSync(PERSIST_FILE + ".tmp", JSON.stringify(state, null, 2), "utf8");
+    fs.renameSync(PERSIST_FILE + ".tmp", PERSIST_FILE);
     return true;
   } catch {
     return false;
@@ -165,6 +166,7 @@ function stepSimulationDriftInternal() {
   const c = getContainer();
   const ts = Date.now();
   c.state.units = c.state.units.map((unit, idx) => {
+    if (unit.sourceLabel !== "Pi Demo Simulator" && !unit.sourceLabel.startsWith("Demo")) return unit;
     const headingDelta = ((idx % 2 === 0 ? 1 : -1) * 3.5) % 360;
     const nextHeading = normalizeAngle(unit.headingDeg + headingDelta);
     const rad = (nextHeading * Math.PI) / 180;
@@ -223,6 +225,7 @@ function recordAlert(
   ts: number
 ) {
   const c = getContainer();
+  if (c.state.alerts.some(a => a.deviceId === unit.id && a.alertType === alertType && a.status !== "RESCUED")) return;
   const event: AlertEvent = {
     id: `${unit.id}-${alertType}-${ts}`,
     deviceId: unit.id,
@@ -237,7 +240,7 @@ function recordAlert(
     status: "ACTIVE",
     source,
   };
-  c.state.alerts = [event, ...c.state.alerts].slice(0, 80);
+  c.state.alerts = [event, ...c.state.alerts];
 }
 
 export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateSnapshot {
@@ -432,6 +435,7 @@ export function updateAlertStatusOnPi(
   const ts = Date.now();
   const target = c.state.alerts.find((a) => a.id === alertId);
 
+  if (!target) throw new Error("Unknown alert ID");
   c.state.alerts = c.state.alerts.map((a) => {
     if (a.id !== alertId) return a;
     return {
@@ -445,7 +449,7 @@ export function updateAlertStatusOnPi(
     };
   });
 
-  if (target && status === "RESCUED") {
+  if (target && status === "RESCUED" && !c.state.alerts.some(a => a.deviceId === target.deviceId && a.status !== "RESCUED")) {
     c.state.units = c.state.units.map((u) =>
       u.id === target.deviceId ? { ...u, alertType: "NONE", accelG: 1.0 } : u
     );
