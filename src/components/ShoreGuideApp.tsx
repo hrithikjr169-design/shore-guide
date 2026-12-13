@@ -275,6 +275,7 @@ export function ShoreGuideApp() {
         onDismiss={() => setModalAlertId(null)}
       />
 
+      {controllerStatus?.mode==="LIVE" && (!controllerStatus.persistenceEnabled || (controllerStatus.diskFreeBytes!==undefined && controllerStatus.diskFreeBytes<536870912)) && <div role="alert" className="bg-amber-700 text-white p-3">Station storage not confirmed or low disk space. Check Raspberry Pi immediately.</div>}
       {/* Persistent Active Distress Banner */}
       {activeAlerts.length > 0 && (
         <div className="bg-[#ea2845] text-white px-4 py-2.5 border-b border-white/20 sticky top-0 z-50">

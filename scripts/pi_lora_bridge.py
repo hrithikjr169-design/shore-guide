@@ -4,6 +4,7 @@ import argparse
 import logging
 import os
 import sqlite3
+import shutil
 import threading
 import time
 import uuid
@@ -20,6 +21,7 @@ def connect(path):
         seq INTEGER PRIMARY KEY, packet_id TEXT NOT NULL UNIQUE,
         received_at INTEGER NOT NULL, raw TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending', error TEXT)""")
+    db.execute("CREATE INDEX IF NOT EXISTS packet_pending ON packets(status,seq)")
     db.commit()
     return db
 
@@ -52,9 +54,17 @@ def sender(path, url, token, stop):
     headers = {"Authorization": "Bearer " + token} if token else {}
     with requests.Session() as session:
         delay = 1
+        last_check = 0
         try:
             while not stop.is_set():
                 try:
+                    if time.monotonic()-last_check>=60:
+                        last_check=time.monotonic()
+                        free=shutil.disk_usage(Path(path).parent).free
+                        if free<512*1024*1024: LOG.error("Low station disk space: %s bytes",free)
+                        days=int(os.getenv("SHORE_GUIDE_RETENTION_DAYS","0"))
+                        if days>0:
+                            with db: db.execute("DELETE FROM packets WHERE status='delivered' AND received_at<?",(int(time.time()*1000)-days*86400000,))
                     if not deliver_one(db, session.post, url, headers):
                         stop.wait(0.5)
                     delay = 1

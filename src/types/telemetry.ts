@@ -116,6 +116,7 @@ export interface PiControllerStatus {
   autoDriftEnabled: boolean;
   driftSpeed: 1 | 2;
   persistenceEnabled: boolean;
+  diskFreeBytes?: number;
 }
 
 export interface PiStateSnapshot {

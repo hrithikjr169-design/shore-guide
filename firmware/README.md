@@ -23,7 +23,12 @@ pio run -e shore -t upload
 ```
 Connect only the target ESP32 during upload, or specify its upload port. Set unique DEVICE_ID for each boat. Set RADIO_HZ for both builds after compliance checks. Connect shore ESP32 to the Pi USB port, configure the bridge at 115200 baud. Boat USB logs can be inspected without RF. GPS fix may require an outdoor sky view.
 
-The boat reports actual GNSS position, fix age, speed/course where valid, satellites and HDOP. Missing GPS is explicit; last known is not presented as current. The shore firmware attaches measured radio RSSI/SNR. SOS is latched until boat reboot and repeated at the normal reporting interval; no RF acknowledgement, encryption, authentication or collision scheduling is provided yet. This is not a distress-certified radio system. Other safety sensor firmware is not included. Do not deploy for real rescue reliance before security and sea trials.
+The boat reports GNSS position and quality and optional calibrated sensor flags. The radio protocol uses HMAC-SHA256 with a 16-byte tag and persistent boot/sequence counters. The Pi verifies and durably archives before replying with a signed ACK. ACK means archived, not operator acknowledgement or rescue. Frames are authenticated, not encrypted. SOS and suspected damage are latched until reboot, prioritized after a configurable minimum gap, and repeated with randomized report spacing. Verify duty cycle including ACK transmissions before enabling RF.
+
+## Provisioning
+Generate a unique 32-byte key for every boat locally, e.g. openssl rand -hex 32. Copy include/radio_secrets.example.h to include/radio_secrets.h and set the key; never commit this file. Set unique DEVICE_ID. On the Pi, use sudoedit /etc/shore-guide/radio-keys.json to enter a JSON object mapping device ID to its corresponding 64-character hex key. Restart the bridge. Do not reset boat NVS or Pi replay counters without controlled re-keying. Back up replay counters with the archive. Shore firmware does not need the boat keys.
+
+Optional sensors: configure WATER_PIN and POWER_FAIL_PIN only for isolated, level-safe active-low dry-contact inputs; leave -1 when absent. ENABLE_MPU6050 uses address 0x68 on GPIO21/22, +Z upright; calibrate thresholds and orientation on the actual boat. Tilt/impact are prototype heuristics, not proof of capsizing. Power voltage telemetry is not implemented without a selected measurement circuit.
 
 ## Acceptance checks
 1. No sky fix: dashboard shows NO_FIX, no invented marker.

@@ -114,6 +114,7 @@ function getContainer(): PiStoreContainer {
   return globalRef.__shoreGuidePiStore;
 }
 
+function freeDisk(): number | undefined { try {const stat=fs.statfsSync(path.dirname(PERSIST_FILE));return stat.bavail*stat.bsize;} catch {return undefined;} }
 export function getPiSnapshot(): PiStateSnapshot {
   const c = getContainer();
   const now = Date.now();
@@ -135,6 +136,7 @@ export function getPiSnapshot(): PiStateSnapshot {
       autoDriftEnabled: c.state.autoDriftEnabled,
       driftSpeed: c.state.driftSpeed,
       persistenceEnabled: c.persistenceEnabled,
+      diskFreeBytes: liveStation ? freeDisk() : undefined,
     },
   };
 }
