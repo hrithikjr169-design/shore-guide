@@ -7,7 +7,12 @@ import {
 } from "@/lib/piStore";
 import type { IncomingTelemetryPacket } from "@/types/telemetry";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const token = process.env.SHORE_GUIDE_API_TOKEN;
+  if (!token || request.headers.get("authorization") !== "Bearer " + token) {
+    return new Response(JSON.stringify({ok:false,error:"Unauthorized"}), {status:401,headers:{"Content-Type":"application/json"}});
+  }
+
   ensurePiDriftLoop();
   const snap = getPiSnapshot();
   return NextResponse.json({
@@ -20,6 +25,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const token = process.env.SHORE_GUIDE_API_TOKEN;
+  if (!token || request.headers.get("authorization") !== "Bearer " + token) {
+    return new Response(JSON.stringify({ok:false,error:"Unauthorized"}), {status:401,headers:{"Content-Type":"application/json"}});
+  }
+
   try {
     ensurePiDriftLoop();
     const body = (await request.json()) as Record<string, unknown>;
@@ -27,7 +37,7 @@ export async function POST(request: Request) {
 
     if (typeof body.raw === "string") {
       parsed = parseIncomingLine(body.raw, "Raspberry Pi Serial Bridge");
-    } else if (typeof body.id === "string") {
+    } else if (typeof body.id === "string" || typeof body.deviceId === "string") {
       parsed = parseIncomingLine(JSON.stringify(body), "Raspberry Pi HTTP Bridge");
     }
 
@@ -42,6 +52,7 @@ export async function POST(request: Request) {
       );
     }
 
+    parsed.source = "Authenticated Pi Bridge";
     const snapshot = ingestTelemetryPacket(parsed);
     return NextResponse.json({ ok: true, packet: parsed, snapshot });
   } catch {
