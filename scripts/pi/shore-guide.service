@@ -1,0 +1,21 @@
+[Unit]
+Description=Shore Guide local dashboard and telemetry API
+After=network.target
+
+[Service]
+Type=simple
+User=shoreguide
+Group=shoreguide
+WorkingDirectory=/opt/shore-guide
+EnvironmentFile=/etc/shore-guide/station.env
+ExecStart=/usr/bin/env npm start -- --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

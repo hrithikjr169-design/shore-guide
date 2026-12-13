@@ -1,55 +1,121 @@
 #!/usr/bin/env python3
-"""
-SHORE GUIDE – Raspberry Pi Serial-to-Dashboard Bridge
-Reads LoRa telemetry lines from the Shore ESP32 Receiver (USB Serial /dev/ttyUSB0)
-and forwards packets to the Raspberry Pi Node.js backend (/api/telemetry).
-
-Usage on Raspberry Pi:
-  pip install pyserial requests
-  python3 scripts/pi_lora_bridge.py --port /dev/ttyUSB0 --baud 115200 --url http://localhost:3000/api/telemetry
-"""
-
+"""Durable USB LoRa receiver. Single bridge process per database."""
 import argparse
-import sys
+import logging
+import os
+import sqlite3
+import threading
 import time
+import uuid
+from pathlib import Path
 
-try:
+LOG = logging.getLogger("shore-guide")
+
+def connect(path):
+    db = sqlite3.connect(path, timeout=10)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=FULL")
+    db.execute("""CREATE TABLE IF NOT EXISTS packets (
+        seq INTEGER PRIMARY KEY, packet_id TEXT NOT NULL UNIQUE,
+        received_at INTEGER NOT NULL, raw TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending', error TEXT)""")
+    db.commit()
+    return db
+
+def enqueue(db, raw):
+    with db:
+        db.execute("INSERT INTO packets(packet_id,received_at,raw) VALUES(?,?,?)",
+                   (str(uuid.uuid4()), time.time_ns() // 1_000_000, raw))
+
+def deliver_one(db, post, url, headers):
+    row = db.execute("SELECT seq,packet_id,received_at,raw FROM packets WHERE status='pending' ORDER BY seq LIMIT 1").fetchone()
+    if row is None:
+        return False
+    seq, packet_id, received_at, raw = row
+    response = post(url, json={"packetId": packet_id, "receivedAt": received_at, "raw": raw},
+                    headers=headers, timeout=5, allow_redirects=False)
+    if response.status_code == 200 and response.json().get("ok") is True:
+        status, error = "delivered", None
+    elif response.status_code == 400:
+        status, error = "rejected", response.text[:500]
+        LOG.warning("Packet %s rejected; preserved in archive", seq)
+    else:
+        raise RuntimeError(f"Backend returned HTTP {response.status_code}")
+    with db:
+        db.execute("UPDATE packets SET status=?,error=? WHERE seq=?", (status,error,seq))
+    return True
+
+def sender(path, url, token, stop):
     import requests
+    db = connect(path)
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    with requests.Session() as session:
+        delay = 1
+        try:
+            while not stop.is_set():
+                try:
+                    if not deliver_one(db, session.post, url, headers):
+                        stop.wait(0.5)
+                    delay = 1
+                except Exception as exc:
+                    LOG.warning("Delivery paused: %s", type(exc).__name__)
+                    stop.wait(delay)
+                    delay = min(30, delay * 2)
+        finally:
+            db.close()
+
+def main():
     import serial
-except ImportError:
-    print("Install dependencies first: pip install pyserial requests", file=sys.stderr)
-    sys.exit(1)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="SHORE GUIDE Pi Serial Bridge")
-    parser.add_argument("--port", default="/dev/ttyUSB0", help="Shore ESP32 serial port")
-    parser.add_argument("--baud", type=int, default=115200, help="UART baud rate")
-    parser.add_argument(
-        "--url",
-        default="http://localhost:3000/api/telemetry",
-        help="Backend telemetry endpoint URL",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", default=os.getenv("SHORE_GUIDE_SERIAL_PORT", "/dev/ttyUSB0"))
+    parser.add_argument("--baud", type=int, default=int(os.getenv("SHORE_GUIDE_BAUD", "115200")))
+    parser.add_argument("--url", default=os.getenv("SHORE_GUIDE_TELEMETRY_URL", "http://127.0.0.1:3000/api/telemetry"))
+    parser.add_argument("--db", default=os.getenv("SHORE_GUIDE_QUEUE_FILE", "./shore-guide-packets.sqlite3"))
     args = parser.parse_args()
-
-    print(f"[SHORE GUIDE Pi Bridge] Opening {args.port} @ {args.baud} baud...")
-    with serial.Serial(args.port, args.baud, timeout=1) as ser:
-        while True:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    db = connect(args.db)
+    stop = threading.Event()
+    worker = threading.Thread(target=sender, args=(args.db,args.url,os.getenv("SHORE_GUIDE_INGEST_TOKEN",""),stop), daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
             try:
-                raw_line = ser.readline().decode("utf-8", errors="ignore").strip()
-                if not raw_line:
-                    continue
-                print(f"[RX LoRa] {raw_line}")
-                resp = requests.post(args.url, json={"raw": raw_line}, timeout=3)
-                if resp.status_code != 200:
-                    print(f"[WARN] Backend returned {resp.status_code}: {resp.text}")
-            except KeyboardInterrupt:
-                print("\n[SHORE GUIDE Pi Bridge] Stopping.")
-                break
-            except Exception as exc:
-                print(f"[ERR] {exc}")
-                time.sleep(1)
-
+                with serial.Serial(args.port, args.baud, timeout=1) as port:
+                    LOG.info("Serial connected: %s", args.port)
+                    buf = bytearray()
+                    overflow = False
+                    while worker.is_alive():
+                        chunk = port.read(port.in_waiting or 1)
+                        for byte in chunk:
+                            if byte == 10:
+                                if not overflow and buf:
+                                    try:
+                                        raw = buf.decode("utf-8").strip()
+                                    except UnicodeDecodeError:
+                                        LOG.warning("Invalid UTF-8 frame discarded")
+                                    else:
+                                        if raw:
+                                            enqueue(db, raw)
+                                buf.clear()
+                                overflow = False
+                            elif not overflow:
+                                if len(buf) >= 8192:
+                                    overflow = True
+                                    buf.clear()
+                                    LOG.warning("Oversize serial frame discarded")
+                                else:
+                                    buf.append(byte)
+            except (serial.SerialException, OSError) as exc:
+                LOG.warning("Serial unavailable: %s; reconnecting", type(exc).__name__)
+                time.sleep(3)
+        raise RuntimeError("Sender stopped unexpectedly")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        worker.join(timeout=6)
+        db.close()
 
 if __name__ == "__main__":
     main()
