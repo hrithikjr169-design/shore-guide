@@ -257,7 +257,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
   const reportedFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
   const hasCoords = typeof packet.lat === "number" && Number.isFinite(packet.lat) && Math.abs(packet.lat) <= 90 && typeof packet.lon === "number" && Number.isFinite(packet.lon) && Math.abs(packet.lon) <= 180;
   const sampleTs = Math.max(0, ts - (packet.fixAgeMs ?? 0));
-  const posFlag = liveStation && reportedFlag === "CURRENT_FIX" ? (!hasCoords || packet.gpsValid === false && packet.positionFlag !== "CURRENT_FIX" ? "NO_FIX" : ts - sampleTs > 15000 ? "STORED_LAST_KNOWN" : "CURRENT_FIX") : reportedFlag;
+  const posFlag = liveStation && reportedFlag === "CURRENT_FIX" ? (!hasCoords || packet.gpsValid === false ? "NO_FIX" : ts - sampleTs > 15000 ? "STORED_LAST_KNOWN" : "CURRENT_FIX") : reportedFlag;
   const gpsValid = posFlag === "CURRENT_FIX";
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
@@ -269,7 +269,7 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?:
     const newerFix = !liveStation || sampleTs >= existing.lastFixTs;
     const useCurrentFix = gpsValid && newerFix;
     const useStoredFix = posFlag === "STORED_LAST_KNOWN" && hasCoords && newerFix;
-    const effectiveFlag = liveStation && !hasCoords && (existing.lastFixTs > 0 || existing.positionFlag === "STORED_LAST_KNOWN") ? "STORED_LAST_KNOWN" : liveStation && !hasCoords ? "NO_FIX" : gpsValid && !newerFix ? existing.positionFlag : posFlag;
+    const effectiveFlag = liveStation && (!hasCoords || posFlag === "NO_FIX") && (existing.lastFixTs > 0 || existing.positionFlag === "STORED_LAST_KNOWN") ? "STORED_LAST_KNOWN" : liveStation && !hasCoords ? "NO_FIX" : !newerFix && hasCoords ? existing.positionFlag : posFlag;
     const updated: FishermanUnit = {
       ...existing,
       fisherman: packet.fisherman ?? existing.fisherman,

@@ -65,10 +65,7 @@ export function parseIncomingLine(
         boatName: parsed.boatName ? String(parsed.boatName) : undefined,
         lat: typeof parsed.lat === "number" ? parsed.lat : typeof parsed.lat === "string" && parsed.lat.trim() && Number.isFinite(Number(parsed.lat)) ? Number(parsed.lat) : undefined,
         lon: typeof parsed.lon === "number" ? parsed.lon : typeof parsed.lon === "string" && parsed.lon.trim() && Number.isFinite(Number(parsed.lon)) ? Number(parsed.lon) : undefined,
-        gpsValid:
-          typeof parsed.gpsValid === "boolean"
-            ? parsed.gpsValid
-            : parsed.posFlag === "CUR" || parsed.posFlag === "CURRENT_FIX",
+        gpsValid: typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined,
         positionFlag: normalizePositionFlag(
           parsed.positionFlag
             ? String(parsed.positionFlag)
