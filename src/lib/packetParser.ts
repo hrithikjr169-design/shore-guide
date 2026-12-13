@@ -87,6 +87,10 @@ export function parseIncomingLine(
         accelG: typeof parsed.accelG === "number" ? parsed.accelG : undefined,
         immobileSeconds:
           typeof parsed.immobileSeconds === "number" ? parsed.immobileSeconds : undefined,
+        waterIngress: typeof parsed.waterIngress === "boolean" ? parsed.waterIngress : undefined,
+        abnormalTilt: typeof parsed.abnormalTilt === "boolean" ? parsed.abnormalTilt : undefined,
+        mainPowerFailure: typeof parsed.mainPowerFailure === "boolean" ? parsed.mainPowerFailure : undefined,
+        severeImpact: typeof parsed.severeImpact === "boolean" ? parsed.severeImpact : undefined,
         source: parsed.source ? String(parsed.source) : defaultSource,
       };
     } catch {

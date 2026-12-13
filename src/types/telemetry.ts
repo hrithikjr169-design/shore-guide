@@ -43,6 +43,11 @@ export interface FishermanUnit {
   accelG: number;
   immobileSeconds: number;
   trail: TrackPoint[];
+  waterIngress?: boolean;
+  abnormalTilt?: boolean;
+  mainPowerFailure?: boolean;
+  severeImpact?: boolean;
+  safetySampleTs?: number;
   sourceLabel?: string;
 }
 
@@ -79,6 +84,10 @@ export interface IncomingTelemetryPacket {
   snr?: number;
   accelG?: number;
   immobileSeconds?: number;
+  waterIngress?: boolean;
+  abnormalTilt?: boolean;
+  mainPowerFailure?: boolean;
+  severeImpact?: boolean;
   source?: string;
 }
 
