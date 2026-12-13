@@ -21,6 +21,7 @@ interface PersistedState {
   lastSource: string;
   autoDriftEnabled: boolean;
   driftSpeed: 1 | 2;
+  recentPacketIds?: string[];
 }
 
 type Subscriber = (snapshot: PiStateSnapshot) => void;
@@ -33,17 +34,18 @@ interface PiStoreContainer {
   driftTimerStarted: boolean;
 }
 
-const PERSIST_FILE = path.join(process.cwd(), ".shore-guide-pi-state.json");
+export const liveStation = process.env.SHORE_GUIDE_MODE === "live";
+const PERSIST_FILE = process.env.SHORE_GUIDE_STATE_FILE || path.join(process.cwd(), liveStation ? ".shore-guide-live-state.json" : ".shore-guide-pi-state.json");
 
 function createFreshState(): PersistedState {
   const now = Date.now();
   return {
-    units: createInitialFleet(now),
+    units: liveStation ? [] : createInitialFleet(now),
     alerts: [],
-    totalPacketsRx: 4,
-    lastPacketAt: now,
-    lastSource: "Pi Demo Simulator",
-    autoDriftEnabled: true,
+    totalPacketsRx: liveStation ? 0 : 4,
+    lastPacketAt: liveStation ? null : now,
+    lastSource: liveStation ? "Waiting for LoRa telemetry" : "Pi Demo Simulator",
+    autoDriftEnabled: !liveStation,
     driftSpeed: 1,
   };
 }
@@ -53,7 +55,7 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
     if (fs.existsSync(PERSIST_FILE)) {
       const raw = fs.readFileSync(PERSIST_FILE, "utf8");
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (Array.isArray(parsed.units) && parsed.units.length > 0) {
+      if (Array.isArray(parsed.units)) {
         return {
           state: {
             units: parsed.units,
@@ -61,15 +63,13 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
             totalPacketsRx:
               typeof parsed.totalPacketsRx === "number" ? parsed.totalPacketsRx : 0,
             lastPacketAt:
-              typeof parsed.lastPacketAt === "number" ? parsed.lastPacketAt : Date.now(),
+              typeof parsed.lastPacketAt === "number" ? parsed.lastPacketAt : null,
             lastSource:
               typeof parsed.lastSource === "string"
                 ? parsed.lastSource
                 : "Raspberry Pi Store",
-            autoDriftEnabled:
-              typeof parsed.autoDriftEnabled === "boolean"
-                ? parsed.autoDriftEnabled
-                : true,
+            autoDriftEnabled: !liveStation && (parsed.autoDriftEnabled ?? true),
+            recentPacketIds: Array.isArray(parsed.recentPacketIds) ? parsed.recentPacketIds.slice(-1000) : [],
             driftSpeed: parsed.driftSpeed === 2 ? 2 : 1,
           },
           persisted: true,
@@ -77,14 +77,18 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
       }
     }
   } catch {
-    // Fallback to clean in-memory state if disk read fails
+    if (liveStation) throw new Error("Cannot read live station state; inspect state file before restarting");
   }
-  return { state: createFreshState(), persisted: true };
+  return { state: createFreshState(), persisted: false };
 }
 
 function saveStateToDisk(state: PersistedState): boolean {
   try {
-    fs.writeFileSync(PERSIST_FILE, JSON.stringify(state, null, 2), "utf8");
+    fs.mkdirSync(path.dirname(PERSIST_FILE), { recursive: true });
+    const temp = PERSIST_FILE + ".tmp";
+    const fd = fs.openSync(temp, "w", 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify(state), "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(temp, PERSIST_FILE);
     return true;
   } catch {
     return false;
@@ -116,6 +120,7 @@ export function getPiSnapshot(): PiStateSnapshot {
     alerts: c.state.alerts,
     serverTimeMs: Date.now(),
     controller: {
+      mode: liveStation ? "LIVE" : "DEMO",
       hostname: os.hostname(),
       platform: `${os.platform()} (${os.release()})`,
       arch: os.arch(),
@@ -146,6 +151,7 @@ function emitSnapshot() {
 }
 
 export function ensurePiDriftLoop() {
+  if (liveStation) return;
   const c = getContainer();
   if (c.driftTimerStarted) return;
   c.driftTimerStarted = true;
@@ -240,11 +246,17 @@ function recordAlert(
   c.state.alerts = [event, ...c.state.alerts].slice(0, 80);
 }
 
-export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateSnapshot {
+export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?: { id: string; ts: number }): PiStateSnapshot {
   const c = getContainer();
-  const ts = Date.now();
+  if (receipt && c.state.recentPacketIds?.includes(receipt.id)) {
+    if (!c.persistenceEnabled) emitSnapshot();
+    return getPiSnapshot();
+  }
+  const ts = receipt?.ts ?? Date.now();
   const alertType = normalizeAlertType(packet.alert);
-  const posFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
+  const reportedFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
+  const hasCoords = typeof packet.lat === "number" && Number.isFinite(packet.lat) && Math.abs(packet.lat) <= 90 && typeof packet.lon === "number" && Number.isFinite(packet.lon) && Math.abs(packet.lon) <= 180;
+  const posFlag = liveStation && !hasCoords && reportedFlag === "CURRENT_FIX" ? "NO_FIX" : reportedFlag;
   const gpsValid = posFlag === "CURRENT_FIX";
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
@@ -259,9 +271,9 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
       boatName: packet.boatName ?? existing.boatName,
       lat: gpsValid ? nextLat : existing.lat,
       lon: gpsValid ? nextLon : existing.lon,
-      storedLat: gpsValid ? nextLat : existing.storedLat,
-      storedLon: gpsValid ? nextLon : existing.storedLon,
-      positionFlag: posFlag,
+      storedLat: gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords) ? nextLat : existing.storedLat,
+      storedLon: gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords) ? nextLon : existing.storedLon,
+      positionFlag: liveStation && !gpsValid && !hasCoords && !existing.lastFixTs ? "NO_FIX" : posFlag,
       gpsValid,
       lastFixTs: gpsValid ? ts : existing.lastFixTs,
       lastPacketTs: ts,
@@ -287,16 +299,16 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
       sourceLabel,
     };
     c.state.units[idx] = updated;
-    if (alertType !== "NONE") {
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && a.status !== "RESCUED"))) {
       recordAlert(updated, alertType, sourceLabel, ts);
     }
   } else {
-    const lat = packet.lat ?? 8.435;
-    const lon = packet.lon ?? 76.895;
-    const batV = packet.bat ?? 3.9;
+    const lat = packet.lat ?? (liveStation ? 0 : 8.435);
+    const lon = packet.lon ?? (liveStation ? 0 : 76.895);
+    const batV = packet.bat ?? (liveStation ? 0 : 3.9);
     const created: FishermanUnit = {
       id: packet.id,
-      fisherman: packet.fisherman ?? `Wearable (${packet.id})`,
+      fisherman: packet.fisherman ?? `Boat device (${packet.id})`,
       boatName: packet.boatName ?? "Live LoRa Vessel",
       lat,
       lon,
@@ -306,12 +318,12 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
       gpsValid,
       lastFixTs: ts,
       lastPacketTs: ts,
-      headingDeg: packet.heading ?? 45,
-      speedKnots: packet.speedKnots ?? 1.2,
+      headingDeg: packet.heading ?? (liveStation ? 0 : 45),
+      speedKnots: packet.speedKnots ?? (liveStation ? 0 : 1.2),
       batteryV: batV,
       batteryPct: Math.max(0, Math.min(100, Math.round(((batV - 3.3) / 0.9) * 100))),
-      rssiDbm: packet.rssi ?? -82,
-      snrDb: packet.snr ?? 5.5,
+      rssiDbm: packet.rssi ?? (liveStation ? 0 : -82),
+      snrDb: packet.snr ?? (liveStation ? 0 : 5.5),
       alertType,
       waterIngress: packet.waterIngress,
       abnormalTilt: packet.abnormalTilt,
@@ -320,15 +332,16 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
       safetySampleTs: ts,
       accelG: packet.accelG ?? 1.0,
       immobileSeconds: packet.immobileSeconds ?? 0,
-      trail: [{ lat, lon, ts }],
+      trail: gpsValid ? [{ lat, lon, ts }] : [],
       sourceLabel,
     };
     c.state.units = [created, ...c.state.units];
-    if (alertType !== "NONE") {
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && a.status !== "RESCUED"))) {
       recordAlert(created, alertType, sourceLabel, ts);
     }
   }
 
+  if (receipt) c.state.recentPacketIds = [...(c.state.recentPacketIds ?? []).slice(-999), receipt.id];
   c.state.totalPacketsRx += 1;
   c.state.lastPacketAt = ts;
   c.state.lastSource = sourceLabel;
@@ -346,6 +359,7 @@ export type SimulationCommand =
   | { type: "RESET_FLEET" };
 
 export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
+  if (liveStation) throw new Error("Simulation disabled in live mode");
   const c = getContainer();
   const ts = Date.now();
 

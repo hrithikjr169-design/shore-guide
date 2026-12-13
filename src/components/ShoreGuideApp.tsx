@@ -28,7 +28,6 @@ import { NestFieldCanvas } from "@/components/NestFieldCanvas";
 import { ProjectOverviewView } from "@/components/ProjectOverviewView";
 import { ShoreMap } from "@/components/ShoreMap";
 import { SimulationControlPanel } from "@/components/SimulationControlPanel";
-import { createInitialFleet } from "@/data/coastline";
 import { PROJECT_METADATA } from "@/data/project";
 import { playEmergencyTone } from "@/lib/alarmSound";
 import type {
@@ -54,9 +53,7 @@ export function ShoreGuideApp() {
     else if (window.matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark");
   }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>("MAP");
-  const [units, setUnits] = useState<FishermanUnit[]>(() =>
-    createInitialFleet(SSR_BASELINE_TS)
-  );
+  const [units, setUnits] = useState<FishermanUnit[]>([]);
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);
   const [controllerStatus, setControllerStatus] =
     useState<PiControllerStatus | null>(null);
@@ -279,8 +276,7 @@ export function ShoreGuideApp() {
                 {activeAlerts[0].deviceId} ({activeAlerts[0].boatName}) —{" "}
                 {activeAlerts[0].alertType.replace("_", " ")} @{" "}
                 <span className="nest-mono">
-                  {activeAlerts[0].lat.toFixed(4)}°N,{" "}
-                  {activeAlerts[0].lon.toFixed(4)}°E
+                  {activeAlerts[0].positionFlag === "NO_FIX" ? "No GPS fix" : `${activeAlerts[0].lat.toFixed(4)}°N, ${activeAlerts[0].lon.toFixed(4)}°E`}
                 </span>
               </span>
             </div>
@@ -307,7 +303,7 @@ export function ShoreGuideApp() {
         </div>
       )}
 
-      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">Prototype · Design preview</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
+      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">{controllerStatus?.mode === "LIVE" ? "Live shore station" : controllerStatus?.mode === "DEMO" ? "Demo · Simulated data" : "Connecting to station"}</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
       <div className="apple-layout">
       <aside className="apple-sidebar"><div className="apple-side-label">WORKSPACE</div>{([{id:"MAP",label:"Fleet monitor",icon:MapIcon},{id:"SAFETY",label:"Safety intelligence",icon:ShieldAlert},{id:"SIMULATOR",label:"Navigation",icon:Compass},{id:"HARDWARE",label:"Hardware",icon:Cpu},{id:"OVERVIEW",label:"About project",icon:Info}] as const).map(tab=><button key={tab.id} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}><tab.icon size={19}/>{tab.label}</button>)}<div className="apple-side-label">PREFERENCES</div><button onClick={()=>setSoundEnabled(v=>!v)}>{soundEnabled?<Volume2 size={19}/>:<VolumeX size={19}/>} {soundEnabled?"Audio enabled":"Audio muted"}</button><a href="/">Product overview</a></aside>
       {/* Main Content Workspace */}
@@ -408,7 +404,7 @@ export function ShoreGuideApp() {
               </div>
             </div>
 
-            <details className="premium-controls"><summary>Simulation & connection controls</summary>
+            {controllerStatus?.mode === "DEMO" && <details className="premium-controls"><summary>Simulation & connection controls</summary>
             <SimulationControlPanel
               units={units}
               selectedUnitId={selectedUnitId}
@@ -451,7 +447,7 @@ export function ShoreGuideApp() {
               }}
             />
 
-            </details>
+            </details>}
             <AlertFeed
               alerts={alerts}
               nowMs={nowMs}

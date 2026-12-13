@@ -62,8 +62,8 @@ export function parseIncomingLine(
         id,
         fisherman: parsed.fisherman ? String(parsed.fisherman) : undefined,
         boatName: parsed.boatName ? String(parsed.boatName) : undefined,
-        lat: typeof parsed.lat === "number" ? parsed.lat : Number(parsed.lat) || undefined,
-        lon: typeof parsed.lon === "number" ? parsed.lon : Number(parsed.lon) || undefined,
+        lat: typeof parsed.lat === "number" ? parsed.lat : typeof parsed.lat === "string" && parsed.lat.trim() && Number.isFinite(Number(parsed.lat)) ? Number(parsed.lat) : undefined,
+        lon: typeof parsed.lon === "number" ? parsed.lon : typeof parsed.lon === "string" && parsed.lon.trim() && Number.isFinite(Number(parsed.lon)) ? Number(parsed.lon) : undefined,
         gpsValid:
           typeof parsed.gpsValid === "boolean"
             ? parsed.gpsValid
@@ -107,7 +107,7 @@ export function parseIncomingLine(
   const id = parts[0]?.trim();
   const lat = Number(parts[1]);
   const lon = Number(parts[2]);
-  if (!id || Number.isNaN(lat) || Number.isNaN(lon)) return null;
+  if (!id || !parts[1]?.trim() || !parts[2]?.trim() || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
 
   const alert = normalizeAlertType(parts[3]);
   const posFlag = normalizePositionFlag(parts[4]);

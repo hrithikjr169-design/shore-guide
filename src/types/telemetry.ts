@@ -92,6 +92,7 @@ export interface IncomingTelemetryPacket {
 }
 
 export interface PiControllerStatus {
+  mode?: "LIVE" | "DEMO";
   hostname: string;
   platform: string;
   arch: string;

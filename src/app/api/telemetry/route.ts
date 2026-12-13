@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { liveStation } from "@/lib/piStore";
 import { NextResponse } from "next/server";
 import { parseIncomingLine } from "@/lib/packetParser";
 import {
@@ -21,6 +23,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (liveStation) {
+      const key = process.env.SHORE_GUIDE_INGEST_TOKEN;
+      const supplied = request.headers.get("authorization") ?? "";
+      const expected = `Bearer ${key ?? ""}`;
+      if (!key || Buffer.byteLength(supplied) !== Buffer.byteLength(expected) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return NextResponse.json({ok:false,error:"Unauthorized"}, {status:401});
+    }
     ensurePiDriftLoop();
     const body = (await request.json()) as Record<string, unknown>;
     let parsed: IncomingTelemetryPacket | null = null;
@@ -31,7 +39,7 @@ export async function POST(request: Request) {
       parsed = parseIncomingLine(JSON.stringify(body), "Raspberry Pi HTTP Bridge");
     }
 
-    if (!parsed) {
+    if (!parsed || (liveStation && (parsed.id.length > 128 || (parsed.lat !== undefined && (!Number.isFinite(parsed.lat) || Math.abs(parsed.lat) > 90)) || (parsed.lon !== undefined && (!Number.isFinite(parsed.lon) || Math.abs(parsed.lon) > 180))))) {
       return NextResponse.json(
         {
           ok: false,
@@ -42,7 +50,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const snapshot = ingestTelemetryPacket(parsed);
+    const receipt = typeof body.packetId === "string" && /^[a-f0-9-]{36}$/.test(body.packetId) && typeof body.receivedAt === "number" && Number.isSafeInteger(body.receivedAt) && body.receivedAt > 0 && body.receivedAt <= Date.now() + 60000 ? {id:body.packetId,ts:body.receivedAt} : undefined;
+    if (liveStation && !receipt) return NextResponse.json({ok:false,error:"Bridge receipt required"}, {status:400});
+    const snapshot = ingestTelemetryPacket(parsed, receipt);
+    if (liveStation && !snapshot.controller.persistenceEnabled) return NextResponse.json({ok:false,error:"State persistence failed"}, {status:503});
     return NextResponse.json({ ok: true, packet: parsed, snapshot });
   } catch {
     return NextResponse.json(
