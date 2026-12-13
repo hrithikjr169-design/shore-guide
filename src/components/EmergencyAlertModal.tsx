@@ -115,7 +115,7 @@ export function EmergencyAlertModal({
                 Coordinates &amp; Flag
               </div>
               <div className="nest-mono font-bold text-white mt-0.5">
-                {alert.lat.toFixed(5)}°N, {alert.lon.toFixed(5)}°E
+                {alert.positionFlag === "NO_FIX" ? "Coordinates unavailable" : `${alert.lat.toFixed(5)}°N, ${alert.lon.toFixed(5)}°E`}
               </div>
               <span
                 className={`nest-mono inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] ${
@@ -126,7 +126,7 @@ export function EmergencyAlertModal({
               >
                 {alert.positionFlag === "CURRENT_FIX"
                   ? "CURRENT GPS FIX"
-                  : "STORED LAST-KNOWN"}
+                  : alert.positionFlag === "NO_FIX" ? "NO GPS FIX" : "STORED LAST-KNOWN"}
               </span>
             </div>
 
@@ -135,12 +135,10 @@ export function EmergencyAlertModal({
                 Nearest Shore
               </div>
               <div className="text-[#4ade80] font-semibold mt-0.5">
-                {nearest.waypoint.name}
+                {alert.positionFlag === "NO_FIX" ? "Unavailable" : nearest.waypoint.name}
               </div>
               <div className="nest-mono text-white">
-                {formatDistance(nearest.haversine.distanceM)} @{" "}
-                {Math.round(nearest.bearingDeg)}°{" "}
-                {formatCompassCardinal(nearest.bearingDeg)}
+                {alert.positionFlag === "NO_FIX" ? "Awaiting location" : `${formatDistance(nearest.haversine.distanceM)} @ ${Math.round(nearest.bearingDeg)}° ${formatCompassCardinal(nearest.bearingDeg)}`}
               </div>
             </div>
 

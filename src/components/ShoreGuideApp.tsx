@@ -53,7 +53,7 @@ export function ShoreGuideApp() {
     else if (window.matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark");
   }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>("MAP");
-  const [units, setUnits] = useState<FishermanUnit[]>([]);
+  const [reportedUnits, setUnits] = useState<FishermanUnit[]>([]);
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);
   const [controllerStatus, setControllerStatus] =
     useState<PiControllerStatus | null>(null);
@@ -64,6 +64,7 @@ export function ShoreGuideApp() {
     useState<TelemetrySourceMode>("PI_BACKEND");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [nowMs, setNowMs] = useState<number>(SSR_BASELINE_TS);
+  const units: FishermanUnit[] = controllerStatus?.mode === "LIVE" ? reportedUnits.map(u => u.gpsValid && nowMs - u.lastFixTs > 60000 ? {...u, gpsValid:false, positionFlag:"STORED_LAST_KNOWN"} : u) : reportedUnits;
   const [modalAlertId, setModalAlertId] = useState<string | null>(null);
   const [showHero, setShowHero] = useState<boolean>(false);
   const [demoMenuOpen, setDemoMenuOpen] = useState<boolean>(false);

@@ -158,13 +158,13 @@ export function AlertFeed({
                         >
                           {alert.positionFlag === "CURRENT_FIX"
                             ? "CURRENT GPS"
-                            : "STORED FALLBACK"}
+                            : alert.positionFlag === "NO_FIX" ? "NO GPS FIX" : "STORED FALLBACK"}
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/60">
                         <span className="nest-mono text-white">
-                          {alert.lat.toFixed(5)}°N, {alert.lon.toFixed(5)}°E
+                          {alert.positionFlag === "NO_FIX" ? "Coordinates unavailable" : `${alert.lat.toFixed(5)}°N, ${alert.lon.toFixed(5)}°E`}
                         </span>
                         <span>Source: {meta.pinHint}</span>
                         <span className="nest-mono">RSSI: {alert.rssiDbm} dBm</span>
