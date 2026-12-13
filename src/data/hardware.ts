@@ -1,4 +1,4 @@
-export type UnitScope = "Wearable Unit" | "Shore Station";
+export type UnitScope = "Boat-mounted Unit" | "Shore Station";
 export type BusCategory = "UART2" | "I2C" | "SPI" | "GPIO" | "Power";
 
 export interface HardwarePinoutEntry {
@@ -16,7 +16,7 @@ export interface HardwarePinoutEntry {
 export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   {
     id: "wearable-mcu",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "ESP32 DevKit V1",
     role: "Primary MCU & Navigation Processor",
     bus: "Power",
@@ -26,11 +26,11 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
       { signal: "3V3", esp32Pin: "3.3V Regulated Rail", note: "Supplies SX1278 LoRa & I2C bus" },
       { signal: "GND", esp32Pin: "Common Ground", note: "Shared across battery, sensors, LoRa" },
     ],
-    notes: "Runs C/C++ Arduino firmware: NMEA GPS parsing, Haversine & bearing math, MPU6050 fall/immobility FSM, and LoRa packet TX.",
+    notes: "Runs C/C++ Arduino firmware: NMEA GPS parsing, Haversine & bearing math, MPU6050 proposed boat damage and immobility detection, and LoRa packet TX.",
   },
   {
     id: "wearable-gps",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "NEO-6M GPS Module",
     role: "Latitude / Longitude Acquisition",
     bus: "UART2",
@@ -44,7 +44,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-compass",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "QMC5883L Digital Compass",
     role: "Magnetic Heading H Measurement",
     bus: "I2C",
@@ -58,9 +58,9 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-imu",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "MPU6050 Accelerometer + Gyro",
-    role: "Fall Impact & Immobility Detection",
+    role: "Suspected Boat Damage / Capsize & Immobility",
     bus: "I2C",
     voltage: "3.3V",
     pins: [
@@ -68,11 +68,11 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
       { signal: "SCL", esp32Pin: "GPIO22", note: "Shared I2C bus" },
       { signal: "VCC / GND", esp32Pin: "3.3V / GND", note: "AD0 tied LOW → 0x68" },
     ],
-    notes: "Detects free-fall dip + high-g impact peak + post-fall stillness, as well as prolonged immobility windows.",
+    notes: "Proposed detection of severe impact or sustained abnormal tilt; thresholds require calibration and sea trials.",
   },
   {
     id: "wearable-oled",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: '0.96" I2C OLED (SSD1306)',
     role: "Fisherman Guidance Arrow & Status UI",
     bus: "I2C",
@@ -86,7 +86,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-lora",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "SX1278 LoRa Transceiver (433 MHz)",
     role: "Long-Range Emergency & Telemetry Link",
     bus: "SPI",
@@ -105,7 +105,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-sos",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "SOS Push Button",
     role: "Manual Distress Trigger",
     bus: "GPIO",
@@ -118,7 +118,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-indicators",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "Local Buzzer & Status LED",
     role: "Audio/Visual Fisherman Alerts",
     bus: "GPIO",
@@ -132,7 +132,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
   },
   {
     id: "wearable-power",
-    unit: "Wearable Unit",
+    unit: "Boat-mounted Unit",
     component: "3.7V Li-ion + TP4056 + MT3608",
     role: "Portable Battery Power & 5V Boost Stage",
     bus: "Power",
@@ -157,7 +157,7 @@ export const HARDWARE_PINOUTS: HardwarePinoutEntry[] = [
       { signal: "SS / RST / DIO0", esp32Pin: "GPIO5 / GPIO4 / GPIO27", note: "Interrupt-driven RX" },
       { signal: "ANT", esp32Pin: "External SMA / Helical Antenna", note: "Elevated coastal mount" },
     ],
-    notes: "Receives alert & position packets from multiple wearable fisherman nodes and forwards them to the shore ESP32.",
+    notes: "Receives alert & position packets from multiple boat-mounted nodes and forwards them to the shore ESP32.",
   },
   {
     id: "shore-esp32",
@@ -198,15 +198,15 @@ export interface BomItem {
 }
 
 export const PROTOTYPE_BOM: BomItem[] = [
-  { component: "ESP32 DevKit V1 (30-pin)", qty: "2", unit: "Wearable + Shore", estCostInr: 850, notes: "Dual-core MCU + Wi-Fi/BLE/SPI/I2C/UART" },
-  { component: "SX1278 433MHz LoRa Modules + Antennas", qty: "2", unit: "Wearable + Shore", estCostInr: 1100, notes: "3.3V ONLY RF transceivers" },
-  { component: "NEO-6M GPS Module w/ Ceramic Antenna", qty: "1", unit: "Wearable", estCostInr: 650, notes: "UART2 NMEA position acquisition" },
-  { component: '0.96" SSD1306 I2C OLED Display', qty: "1", unit: "Wearable", estCostInr: 320, notes: "128×64 sunlit-readable guidance UI" },
-  { component: "MPU6050 6-Axis IMU Module", qty: "1", unit: "Wearable", estCostInr: 220, notes: "Fall impact & immobility detection" },
-  { component: "QMC5883L 3-Axis Magnetometer", qty: "1", unit: "Wearable", estCostInr: 230, notes: "Digital heading compass" },
-  { component: "3.7V Li-ion Cell + TP4056 + MT3608 Boost", qty: "1 set", unit: "Wearable", estCostInr: 480, notes: "Portable battery & 5V regulated rail" },
-  { component: "SOS Switch, Buzzer, LEDs, Perfboard & Wiring", qty: "1 set", unit: "Wearable + Shore", estCostInr: 450, notes: "Indicators, resistors, jumpers" },
-  { component: "Protective Enclosure & Mounting Hardware", qty: "1 set", unit: "Wearable + Shore", estCostInr: 700, notes: "Phase 1 splash-resistant housing" },
+  { component: "ESP32 DevKit V1 (30-pin)", qty: "2", unit: "Boat + Shore", estCostInr: 850, notes: "Dual-core MCU + Wi-Fi/BLE/SPI/I2C/UART" },
+  { component: "SX1278 433MHz LoRa Modules + Antennas", qty: "2", unit: "Boat + Shore", estCostInr: 1100, notes: "3.3V ONLY RF transceivers" },
+  { component: "NEO-6M GPS Module w/ Ceramic Antenna", qty: "1", unit: "Boat-mounted", estCostInr: 650, notes: "UART2 NMEA position acquisition" },
+  { component: '0.96" SSD1306 I2C OLED Display', qty: "1", unit: "Boat-mounted", estCostInr: 320, notes: "128×64 sunlit-readable guidance UI" },
+  { component: "MPU6050 6-Axis IMU Module", qty: "1", unit: "Boat-mounted", estCostInr: 220, notes: "Proposed boat damage / capsize detection" },
+  { component: "QMC5883L 3-Axis Magnetometer", qty: "1", unit: "Boat-mounted", estCostInr: 230, notes: "Digital heading compass" },
+  { component: "3.7V Li-ion Cell + TP4056 + MT3608 Boost", qty: "1 set", unit: "Boat-mounted", estCostInr: 480, notes: "Portable battery & 5V regulated rail" },
+  { component: "SOS Switch, Buzzer, LEDs, Perfboard & Wiring", qty: "1 set", unit: "Boat + Shore", estCostInr: 450, notes: "Indicators, resistors, jumpers" },
+  { component: "Protective Enclosure & Mounting Hardware", qty: "1 set", unit: "Boat + Shore", estCostInr: 700, notes: "Phase 1 splash-resistant housing" },
 ];
 
 export interface ChecklistItem {
@@ -223,7 +223,7 @@ export const PRE_POWER_CHECKLIST: ChecklistItem[] = [
     title: "Verify SX1278 LoRa VCC is strictly 3.3V (NEVER 5V)",
     category: "Power",
     critical: true,
-    detail: "Measure ESP32 3V3 pin before inserting SX1278 modules on both Wearable and Shore boards.",
+    detail: "Measure ESP32 3V3 pin before inserting SX1278 modules on both Boat and Shore boards.",
   },
   {
     id: "chk-mt3608",
@@ -275,7 +275,7 @@ export const PLANNED_TEST_PROTOCOL: PlannedTestRow[] = [
   {
     testId: "PT-01",
     phase: "Bench Verification",
-    scenario: "Wearable I2C + UART2 Integration & OLED Arrow Guidance",
+    scenario: "Boat-mounted I2C + UART2 Integration & OLED Arrow Guidance",
     targetMetric: "0x0D / 0x68 / 0x3C ACK; < 200 ms OLED refresh; accurate δ turn angle",
     measuredResult: "Pending bench run",
     status: "Planned — To Be Verified",
@@ -283,8 +283,8 @@ export const PLANNED_TEST_PROTOCOL: PlannedTestRow[] = [
   {
     testId: "PT-02",
     phase: "Bench / Drop Mat",
-    scenario: "MPU6050 Free-Fall + Impact + Post-Fall Stillness & Manual SOS (GPIO32)",
-    targetMetric: "Zero missed triggers on simulated fall; < 500 ms SOS packet dispatch",
+    scenario: "MPU6050 Severe Impact / Sustained Tilt & Manual SOS (GPIO32)",
+    targetMetric: "Measure false alarms and missed simulated damage events; < 500 ms SOS packet dispatch target",
     measuredResult: "Pending bench run",
     status: "Planned — To Be Verified",
   },

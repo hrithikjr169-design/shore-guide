@@ -64,7 +64,7 @@ python3 scripts/pi_lora_bridge.py --port /dev/ttyUSB0 --baud 115200 --url http:/
 
 ## Hardware Summary
 
-### Wearable Fisherman Unit (`ESP32 DevKit V1`)
+### Boat-mounted Unit (`ESP32 DevKit V1`)
 - **NEO-6M GPS (`UART2`):** `TXD → GPIO16 / RX2`, `RXD → GPIO17 / TX2`
 - **Shared `I2C` (`SDA = GPIO21`, `SCL = GPIO22`):** `QMC5883L` compass (`0x0D`), `MPU6050` IMU (`0x68`), `0.96"` OLED (`0x3C`)
 - **SX1278 LoRa (`3.3V ONLY` — never `5V`):** `SCK = GPIO18`, `MISO = GPIO19`, `MOSI = GPIO23`, `SS = GPIO5`, `RST = GPIO4`, `DIO0 = GPIO27`

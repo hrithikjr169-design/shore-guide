@@ -49,7 +49,7 @@ export function ProjectOverviewView({
               Designed for lives at sea. Engineered on open hardware.
             </h2>
             <p className="nest-mono text-xs sm:text-sm text-white/80 leading-relaxed pt-2">
-              Phase 1 defines the wearable &amp; shore hardware architecture, Haversine/turn-angle navigation firmware, MPU6050/GPIO32 alert FSM, and Raspberry Pi monitoring protocol. Experimental sea trials are planned and marked to be verified.
+              Phase 1 defines the boat-mounted &amp; shore hardware architecture, Haversine/turn-angle navigation firmware, MPU6050/GPIO32 alert FSM, and Raspberry Pi monitoring protocol. Experimental sea trials are planned and marked to be verified.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <button
@@ -75,7 +75,7 @@ export function ProjectOverviewView({
                 ~₹5,000
               </div>
               <div className="nest-mono text-xs text-white/65 mt-1">
-                Estimated prototype setup cost (Wearable + Shore Node)
+                Estimated prototype setup cost (Boat + Shore Node)
               </div>
             </div>
 
@@ -126,7 +126,7 @@ export function ProjectOverviewView({
                 </h3>
               </div>
               <p className="nest-mono text-xs text-white/60 max-w-md">
-                Click any stage from wearable acquisition to Raspberry Pi shore coordination to inspect inputs, processing, and outputs.
+                Click any stage from boat sensor acquisition to Raspberry Pi shore coordination to inspect inputs, processing, and outputs.
               </p>
             </div>
 
@@ -288,7 +288,7 @@ export function ProjectOverviewView({
                   <th className="p-4">Individual Wearable</th>
                   <th className="p-4">Offshore Link</th>
                   <th className="p-4">Est. Cost</th>
-                  <th className="p-4">Auto Fall / Immobility</th>
+                  <th className="p-4">Auto Emergency Detection</th>
                   <th className="p-4">Shore OLED Aid</th>
                 </tr>
               </thead>
