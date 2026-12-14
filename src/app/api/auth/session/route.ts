@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { cloudDemo, createSession, loginConfigured, sameOrigin, SESSION_COOKIE, SESSION_SECONDS, sessionFromRequest, verifyCredentials } from "@/lib/cloudAccess";
 
-export const runtime="nodejs";
-export const dynamic="force-dynamic";
 // Best-effort per-instance throttling; a distributed limiter or managed identity
 // service is required before exposing accounts with ordinary human passwords.
 const attempts=new Map<string,{count:number,until:number}>();
