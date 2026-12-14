@@ -1,5 +1,6 @@
 "use client";
 
+import { browserDemoSnapshot, browserDemoCommand, browserDemoAlert } from "@/lib/browserDemo";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -58,6 +59,8 @@ export function ShoreGuideApp() {
   const [controllerStatus, setControllerStatus] =
     useState<PiControllerStatus | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
+  const [browserDemo,setBrowserDemo]=useState(false);
+  const browserDemoRef=useRef<PiStateSnapshot|null>(null);
 
   const [selectedUnitId, setSelectedUnitId] = useState<string>("SG-NODE-01");
   const [sourceMode, setSourceMode] =
@@ -118,14 +121,20 @@ export function ShoreGuideApp() {
     let latestSnapshot = 0;
     let disposed = false;
     const accept = (snap: PiStateSnapshot) => {
-      if (disposed || !Array.isArray(snap.units) || snap.serverTimeMs < latestSnapshot) return;
+      if (disposed || browserDemoRef.current || !Array.isArray(snap.units) || snap.serverTimeMs < latestSnapshot) return;
       latestSnapshot = snap.serverTimeMs;
       applySnapshot(snap, initialLoaded);
       initialLoaded = true;
     };
 
-    fetch("/api/state", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+    const readState=async()=>{
+      const res=await fetch("/api/state",{cache:"no-store"});
+      if(res.status===401 && !disposed && !initialLoaded){
+        browserDemoRef.current=browserDemoSnapshot();setBrowserDemo(true);applySnapshot(browserDemoRef.current,false);initialLoaded=true;es?.close();
+      }
+      return res.ok ? res.json() : null;
+    };
+    readState()
       .then((data: (PiStateSnapshot & { ok?: boolean }) | null) => {
         if (data && Array.isArray(data.units)) {
           accept(data);
@@ -152,7 +161,7 @@ export function ShoreGuideApp() {
       });
     }
 
-    const fallback = window.setInterval(() => { void fetch("/api/state", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(s => { if(s) accept(s); }).catch(() => undefined); }, 10000);
+    const fallback = window.setInterval(() => { if(browserDemoRef.current)return;void readState().then(s => { if(s) accept(s); }).catch(() => undefined); }, 10000);
     return () => {
       disposed = true;
       window.clearInterval(fallback);
@@ -161,7 +170,9 @@ export function ShoreGuideApp() {
     };
   }, [applySnapshot]);
 
+  useEffect(()=>{if(!browserDemo)return;const t=window.setInterval(()=>{const prev=browserDemoRef.current;if(!prev||!prev.controller.autoDriftEnabled)return;const next=browserDemoCommand(prev,{type:"DEMO_TICK"});browserDemoRef.current=next;applySnapshot(next,true);},3000);return()=>window.clearInterval(t);},[browserDemo,applySnapshot]);
   const sendSimCommand = async (payload: Record<string, unknown>) => {
+    if(browserDemoRef.current){const next=browserDemoCommand(browserDemoRef.current,payload);browserDemoRef.current=next;applySnapshot(next,true);return;}
     try {
       const res = await fetch("/api/simulate", {
         method: "POST",
@@ -181,6 +192,7 @@ export function ShoreGuideApp() {
 
   const handleIngestPacket = useCallback(
     async (packet: IncomingTelemetryPacket) => {
+      if(browserDemoRef.current){window.alert("Browser demo only. Connect your Raspberry Pi station for actual telemetry.");return;}
       try {
         const res = await fetch("/api/telemetry", {
           method: "POST",
@@ -206,6 +218,7 @@ export function ShoreGuideApp() {
     status: RescueStatus,
     operatorNote?: string
   ) => {
+    if(browserDemoRef.current){const next=browserDemoAlert(browserDemoRef.current,alertId,status,operatorNote);browserDemoRef.current=next;applySnapshot(next,false);setModalAlertId(null);return;}
     const token = controllerStatus?.mode === "LIVE" ? window.prompt("Enter shore station operator token") : "";
     if (controllerStatus?.mode === "LIVE" && !token) return;
     try {
@@ -316,7 +329,7 @@ export function ShoreGuideApp() {
         </div>
       )}
 
-      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">{controllerStatus?.mode === "LIVE" ? "Live shore station" : controllerStatus?.mode === "DEMO" ? "Demo · Simulated data" : "Connecting to station"}</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
+      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">{browserDemo ? "Browser demo · Simulated data only" : controllerStatus?.mode === "LIVE" ? "Live shore station" : controllerStatus?.mode === "DEMO" ? "Demo · Simulated data" : "Connecting to station"}</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
       <div className="apple-layout">
       <aside className="apple-sidebar"><div className="apple-side-label">WORKSPACE</div>{([{id:"MAP",label:"Fleet monitor",icon:MapIcon},{id:"SAFETY",label:"Safety intelligence",icon:ShieldAlert},{id:"SIMULATOR",label:"Navigation",icon:Compass},{id:"HARDWARE",label:"Hardware",icon:Cpu},{id:"OVERVIEW",label:"About project",icon:Info}] as const).map(tab=><button key={tab.id} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}><tab.icon size={19}/>{tab.label}</button>)}<div className="apple-side-label">PREFERENCES</div><button onClick={()=>setSoundEnabled(v=>!v)}>{soundEnabled?<Volume2 size={19}/>:<VolumeX size={19}/>} {soundEnabled?"Audio enabled":"Audio muted"}</button><a href="/">Product overview</a></aside>
       {/* Main Content Workspace */}
@@ -386,7 +399,7 @@ export function ShoreGuideApp() {
                   Pi Central Server
                 </div>
                 <div className="nest-mono text-xs font-bold text-white mt-2">
-                  {sseConnected ? "SSE Live" : "Connecting..."} •{" "}
+                  {browserDemo ? "Browser simulation" : sseConnected ? "SSE Live" : "Connecting..."} •{" "}
                   {controllerStatus?.totalPacketsRx ?? 0} RX
                 </div>
               </div>

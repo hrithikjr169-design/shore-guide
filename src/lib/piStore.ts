@@ -52,6 +52,7 @@ function createFreshState(): PersistedState {
 }
 
 function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
+  if (cloudDemo) return {state:createFreshState(),persisted:false};
   try {
     if (fs.existsSync(PERSIST_FILE)) {
       const raw = fs.readFileSync(PERSIST_FILE, "utf8");
