@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Compass, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound, Radio } from "lucide-react";
+import { ArrowRight, Compass, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound, Radio } from "lucide-react";
 import styles from "./VisionLogin.module.css";
 export function VisionLogin({configured}:{configured:boolean}){
  const [username,setUsername]=useState("");
@@ -30,11 +30,10 @@ export function VisionLogin({configured}:{configured:boolean}){
     <form onSubmit={submit}>
      <label htmlFor="operator-user">Username</label><div className={styles.field}><UserRound size={17}/><input id="operator-user" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} placeholder="Operator username" value={username} onChange={e=>setUsername(e.target.value)}/></div>
      <label htmlFor="operator-password">Password</label><div className={styles.field}><LockKeyhole size={17}/><input id="operator-password" name="password" autoComplete="current-password" required maxLength={512} type={visible?"text":"password"} placeholder="Enter your password" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className={styles.eye} aria-label={visible?"Hide password":"Show password"} aria-pressed={visible} onClick={()=>setVisible(v=>!v)}>{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
-     {(!configured||error)&&<p className={styles.error} role="alert">{error||"Operator credentials have not been configured. You can still explore the public demo."}</p>}
+     {(!configured||error)&&<p className={styles.error} role="alert">{error||"Operator credentials have not been configured. Contact your project administrator."}</p>}
      <button className={styles.primary} disabled={busy||!configured} type="submit">{busy?"Signing in…":"Sign in securely"}<ArrowRight size={18}/></button>
     </form>
-    <div className={styles.divider}><span/>OR<span/></div>
-    <Link className={styles.guest} href="/dashboard?mode=guest">Explore public demo <ArrowUpRight size={16}/></Link><p className={styles.note}>No account needed · Simulated vessels only</p>
+    <p className={styles.note}>Authorized operators only · Private workspace</p>
    </div>
   </section>
   <footer className={styles.footer}><span>SHORE GUIDE · RESEARCH PROTOTYPE</span><span>KERALA, INDIA</span><Link href="/">Back to overview</Link></footer>
