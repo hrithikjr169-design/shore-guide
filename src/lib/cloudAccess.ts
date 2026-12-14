@@ -1,4 +1,6 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual, scrypt } from "node:crypto";
+import { promisify } from "node:util";
+const derive = promisify(scrypt) as (password: string, salt: Buffer, keylen: number, options: {N:number;r:number;p:number;maxmem:number}) => Promise<Buffer>;
 
 // Cloud is a research demo. Actual radio telemetry stays on the Raspberry Pi.
 export const cloudDemo = process.env.VERCEL === "1";
@@ -8,14 +10,24 @@ export function equal(a:string,b:string) {
   const x=Buffer.from(a),y=Buffer.from(b);
   return x.length===y.length && timingSafeEqual(x,y);
 }
-function password() {
-  const key=process.env.SHORE_GUIDE_OPERATOR_PASSWORD || process.env.SHORE_GUIDE_API_TOKEN;
-  return key && Buffer.byteLength(key)>=24 && Buffer.byteLength(key)<=512 ? key : undefined;
+function account(){
+  const username=process.env.SHORE_GUIDE_OPERATOR_USERNAME;
+  const digest=process.env.SHORE_GUIDE_OPERATOR_HASH;
+  const secret=process.env.SHORE_GUIDE_SESSION_SECRET;
+  if(!username||!digest||!secret||!(/^[A-Za-z0-9_.-]{1,64}$/).test(username)||!(/^[a-f0-9]{48}:[a-f0-9]{64}$/).test(digest)||!(/^[a-f0-9]{64}$/).test(secret))return undefined;
+  const [salt,hash]=digest.split(":");
+  return {username,salt,hash,secret,digest};
 }
-export function loginConfigured(){return Boolean(password());}
-export function verifyCredentials(username:string,pass:string) {
-  const key=password();
-  return Boolean(key && equal(username,"operator") && equal(pass,key));
+export function loginConfigured(){return Boolean(account());}
+export async function verifyCredentials(username:string,pass:string){
+  const a=account();if(!a||Buffer.byteLength(pass)>512)return false;
+  const candidate=await derive(pass,Buffer.from(a.salt,"hex"),32,{N:32768,r:8,p:1,maxmem:67108864});
+  return equal(username,a.username)&&timingSafeEqual(candidate,Buffer.from(a.hash,"hex"));
+}
+function password(){
+  const a=account();
+  // Separate signing secret, bound to the configured credential so rotation invalidates sessions.
+  return a?createHmac("sha256",Buffer.from(a.secret,"hex")).update("shore-guide/account/v2\0"+a.username+"\0"+a.digest).digest("hex"):undefined;
 }
 function signature(payload:string,key:string) {
   return createHmac("sha256",key).update("shore-guide/session/v1\0"+payload).digest("base64url");

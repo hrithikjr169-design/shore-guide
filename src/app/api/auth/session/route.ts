@@ -24,7 +24,7 @@ export async function POST(request:Request){
     if(Number(request.headers.get("content-length")??0)>2048)return result({ok:false,error:"Invalid request."},400);
     const raw=await request.text();if(raw.length>2048)return result({ok:false,error:"Invalid request."},400);
     const body=JSON.parse(raw);
-    if(typeof body.username!=="string"||typeof body.password!=="string"||body.username.length>64||body.password.length>512||!verifyCredentials(body.username,body.password))return result({ok:false,error:"Incorrect username or password."},401);
+    if(typeof body.username!=="string"||typeof body.password!=="string"||body.username.length>64||body.password.length>512||!(await verifyCredentials(body.username,body.password)))return result({ok:false,error:"Incorrect username or password."},401);
     attempts.delete(ip);
     const response=result({ok:true});
     response.cookies.set(SESSION_COOKIE,createSession(),{httpOnly:true,secure:true,sameSite:"strict",path:"/",maxAge:SESSION_SECONDS});
