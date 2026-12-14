@@ -10,8 +10,8 @@ export function normalizeAlertType(raw?: string): AlertType {
   if (upper === "SOS" || upper === "SOS_MANUAL" || upper === "MANUAL_SOS") {
     return "SOS_MANUAL";
   }
-  if (upper === "FALL" || upper === "FALL_DETECTED") {
-    return "FALL_DETECTED";
+  if (upper === "FALL" || upper === "FALL_DETECTED" || upper === "BOAT_DAMAGE_SUSPECTED") {
+    return "BOAT_DAMAGE_SUSPECTED";
   }
   if (upper === "IMMOBILE" || upper === "IMMOBILITY") {
     return "IMMOBILITY";
@@ -55,26 +55,24 @@ export function parseIncomingLine(
   if (line.startsWith("{")) {
     try {
       const parsed = JSON.parse(line) as Record<string, unknown>;
-      const id = String(parsed.id ?? parsed.deviceId ?? "").trim();
-      if (!id) return null;
+      const rawId = parsed.id ?? parsed.deviceId;
+      const id = typeof rawId === "string" ? rawId.trim() : "";
+      if (!id || (parsed.fixAgeMs !== undefined && (typeof parsed.fixAgeMs !== "number" || !Number.isSafeInteger(parsed.fixAgeMs) || parsed.fixAgeMs < 0))) return null;
 
       const coordinate = (v: unknown, max: number) => {
         if (typeof v !== "number" && (typeof v !== "string" || !v.trim())) return undefined;
-        const n = Number(v);
-        return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined;
+        const n=Number(v); return Number.isFinite(n) && Math.abs(n)<=max ? n : undefined;
       };
-      const lat = coordinate(parsed.lat, 90);
-      const lon = coordinate(parsed.lon, 180);
-      const flag = normalizePositionFlag(String(parsed.positionFlag ?? parsed.posFlag ?? ""), typeof parsed.gpsValid === "boolean" ? parsed.gpsValid : undefined);
-      const positionFlag = lat === undefined || lon === undefined ? "NO_FIX" : flag;
+      const lat=coordinate(parsed.lat,90),lon=coordinate(parsed.lon,180);
+      if ((parsed.lat!==undefined && lat===undefined) || (parsed.lon!==undefined && lon===undefined)) return null;
+      const flag=normalizePositionFlag(String(parsed.positionFlag??parsed.posFlag??""),typeof parsed.gpsValid==="boolean"?parsed.gpsValid:undefined);
+      const positionFlag=lat===undefined||lon===undefined||(flag==="CURRENT_FIX"&&parsed.gpsValid===false)?"NO_FIX":flag;
       return {
         id,
         fisherman: parsed.fisherman ? String(parsed.fisherman) : undefined,
         boatName: parsed.boatName ? String(parsed.boatName) : undefined,
-        lat,
-        lon,
-        gpsValid: positionFlag === "CURRENT_FIX",
-        positionFlag,
+        lat, lon,
+        gpsValid: positionFlag==="CURRENT_FIX", positionFlag,
         alert: normalizeAlertType(
           parsed.alert ? String(parsed.alert) : parsed.alertType ? String(parsed.alertType) : undefined
         ),
@@ -86,7 +84,15 @@ export function parseIncomingLine(
         accelG: typeof parsed.accelG === "number" ? parsed.accelG : undefined,
         immobileSeconds:
           typeof parsed.immobileSeconds === "number" ? parsed.immobileSeconds : undefined,
-        source: parsed.source ? String(parsed.source) : defaultSource,
+        waterIngress: typeof parsed.waterIngress === "boolean" ? parsed.waterIngress : typeof parsed.w === "boolean" ? parsed.w : undefined,
+        abnormalTilt: typeof parsed.abnormalTilt === "boolean" ? parsed.abnormalTilt : typeof parsed.t === "boolean" ? parsed.t : undefined,
+        mainPowerFailure: typeof parsed.mainPowerFailure === "boolean" ? parsed.mainPowerFailure : typeof parsed.p === "boolean" ? parsed.p : undefined,
+        severeImpact: typeof parsed.severeImpact === "boolean" ? parsed.severeImpact : typeof parsed.i === "boolean" ? parsed.i : undefined,
+        eventId: typeof parsed.eventId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.eventId) ? parsed.eventId : undefined,
+        fixAgeMs: typeof parsed.fixAgeMs === "number" && Number.isSafeInteger(parsed.fixAgeMs) && parsed.fixAgeMs >= 0 ? parsed.fixAgeMs : undefined,
+        satellites: typeof parsed.satellites === "number" && Number.isInteger(parsed.satellites) && parsed.satellites >= 0 && parsed.satellites <= 255 ? parsed.satellites : undefined,
+        hdop: typeof parsed.hdop === "number" && Number.isFinite(parsed.hdop) && parsed.hdop >= 0 ? parsed.hdop : undefined,
+        source: defaultSource,
       };
     } catch {
       return null;
@@ -102,13 +108,12 @@ export function parseIncomingLine(
   const id = parts[0]?.trim();
   const lat = Number(parts[1]);
   const lon = Number(parts[2]);
-  if (!id || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !parts[1]?.trim() || !parts[2]?.trim()) return null;
+  if (!id || !parts[1]?.trim() || !parts[2]?.trim() || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return null;
 
   const alert = normalizeAlertType(parts[3]);
   const posFlag = normalizePositionFlag(parts[4]);
-  if (line.includes("|") && parts.length === 6) {
-    const voltage = Number(parts[5].replace(/V$/i, ""));
-    return { id, lat, lon, alert, positionFlag: posFlag, gpsValid: posFlag === "CURRENT_FIX", bat: Number.isFinite(voltage) ? voltage : undefined, source: defaultSource };
+  if (line.includes("|") && parts.length===6) {
+    const bat=Number(parts[5].replace(/V$/i,"")); return {id,lat,lon,alert,positionFlag:posFlag,gpsValid:posFlag==="CURRENT_FIX",bat:Number.isFinite(bat)?bat:undefined,source:defaultSource};
   }
   const heading = parts[5] !== undefined && !Number.isNaN(Number(parts[5])) ? Number(parts[5]) : undefined;
   const bat = parts[6] !== undefined && !Number.isNaN(Number(parts[6].replace("V", "")))

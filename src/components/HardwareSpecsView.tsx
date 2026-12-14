@@ -186,14 +186,14 @@ export function HardwareSpecsView() {
               <span className="nest-cursor">_</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-medium text-white">
-              Wearable ESP32 Node &amp; Raspberry Pi Shore Station
+              Boat-mounted ESP32 Node &amp; Raspberry Pi Shore Station
             </h2>
           </div>
 
           <div className="flex gap-2">
             {(
               [
-                { idx: 0, label: "Wearable Unit" },
+                { idx: 0, label: "Boat-mounted Unit" },
                 { idx: 1, label: "Shore & Pi Controller" },
               ] as const
             ).map((t) => (
@@ -300,7 +300,7 @@ export function HardwareSpecsView() {
                 Searchable Pinout &amp; Bus Reference
               </h3>
               <p className="nest-mono text-xs text-white/55 mt-0.5">
-                Filter by Wearable Unit, Shore Station / Raspberry Pi, bus protocol, or any GPIO pin.
+                Filter by Boat-mounted Unit, Shore Station / Raspberry Pi, bus protocol, or any GPIO pin.
               </p>
             </div>
 
@@ -323,7 +323,7 @@ export function HardwareSpecsView() {
                 className="nest-mono bg-[#141414] border border-white/15 rounded-full px-3 py-1.5 text-xs text-white"
               >
                 <option value="ALL">All Units</option>
-                <option value="Wearable Unit">Wearable Unit</option>
+                <option value="Boat-mounted Unit">Boat-mounted Unit</option>
                 <option value="Shore Station">Shore &amp; Pi Station</option>
               </select>
 

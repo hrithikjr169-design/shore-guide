@@ -1,0 +1,23 @@
+[Unit]
+Description=Shore Guide durable LoRa serial bridge
+After=shore-guide.service
+Wants=shore-guide.service
+
+[Service]
+Type=simple
+User=shoreguide
+Group=shoreguide
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/shore-guide
+EnvironmentFile=/etc/shore-guide/station.env
+ExecStart=/opt/shore-guide/.venv/bin/python -u /opt/shore-guide/scripts/pi_lora_bridge.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

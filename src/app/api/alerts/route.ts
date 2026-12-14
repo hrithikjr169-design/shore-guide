@@ -1,15 +1,19 @@
+import { cloudDemo, requireCloudOperator } from "@/lib/cloudAccess";
+import { timingSafeEqual } from "node:crypto";
+import { liveStation, getPiSnapshot } from "@/lib/piStore";
 import { NextResponse } from "next/server";
 import { updateAlertStatusOnPi } from "@/lib/piStore";
 import type { RescueStatus } from "@/types/telemetry";
 
 export async function POST(request: Request) {
-  const token = process.env.SHORE_GUIDE_API_TOKEN;
-  const auth = request.headers.get("authorization");
-  if (!token || (auth !== "Bearer " + token && auth !== "Basic " + Buffer.from("operator:" + token).toString("base64"))) {
-    return new Response(JSON.stringify({ok:false,error:"Unauthorized"}), {status:401,headers:{"Content-Type":"application/json","WWW-Authenticate": "Basic realm=\"Shore Guide\""}});
-  }
-
+  const denied=requireCloudOperator(request); if (denied) return denied;
   try {
+    if (liveStation) {
+      const key=process.env.SHORE_GUIDE_OPERATOR_TOKEN;
+      const supplied=request.headers.get("authorization")??"";
+      const expected="Bearer "+(key??"");
+      if (!key || Buffer.byteLength(supplied)!==Buffer.byteLength(expected) || !timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))) return NextResponse.json({ok:false,error:"Operator authentication required"},{status:401});
+    }
     const body = (await request.json()) as {
       alertId?: string;
       status?: RescueStatus;
@@ -17,7 +21,7 @@ export async function POST(request: Request) {
     };
 
     if (
-      !body.alertId ||
+      typeof body.alertId !== "string" || !body.alertId || (body.operatorNote !== undefined && (typeof body.operatorNote !== "string" || body.operatorNote.length > 1000)) ||
       (body.status !== "ACTIVE" &&
         body.status !== "ACKNOWLEDGED" &&
         body.status !== "RESCUED")
@@ -28,11 +32,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!getPiSnapshot().alerts.some(a=>a.id===body.alertId)) return NextResponse.json({ok:false,error:"Alert not found"},{status:404});
     const snapshot = updateAlertStatusOnPi(
       body.alertId,
       body.status,
       body.operatorNote
     );
+    if (liveStation && !snapshot.controller.persistenceEnabled) return NextResponse.json({ok:false,error:"Could not save alert update"},{status:503});
     return NextResponse.json({ ok: true, snapshot });
   } catch {
     return NextResponse.json(

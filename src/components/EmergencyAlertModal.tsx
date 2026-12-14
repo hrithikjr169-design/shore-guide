@@ -50,8 +50,8 @@ export function EmergencyAlertModal({
   const label =
     alert.alertType === "SOS_MANUAL"
       ? "Manual SOS Distress (GPIO32 → GND)"
-      : alert.alertType === "FALL_DETECTED"
-        ? "Overboard / Fall Impact (MPU6050)"
+      : alert.alertType === "BOAT_DAMAGE_SUSPECTED"
+        ? "Suspected Boat Damage / Capsize (MPU6050)"
         : "Prolonged Immobility Alert (MPU6050)";
 
   return (
@@ -69,7 +69,7 @@ export function EmergencyAlertModal({
             <div className="w-10 h-10 rounded-2xl bg-[#ea2845] text-white flex items-center justify-center shrink-0 animate-pulse">
               {alert.alertType === "SOS_MANUAL" ? (
                 <Siren className="w-5 h-5" />
-              ) : alert.alertType === "FALL_DETECTED" ? (
+              ) : alert.alertType === "BOAT_DAMAGE_SUSPECTED" ? (
                 <AlertTriangle className="w-5 h-5" />
               ) : (
                 <Activity className="w-5 h-5" />
@@ -115,7 +115,7 @@ export function EmergencyAlertModal({
                 Coordinates &amp; Flag
               </div>
               <div className="nest-mono font-bold text-white mt-0.5">
-                {alert.lat.toFixed(5)}°N, {alert.lon.toFixed(5)}°E
+                {alert.positionFlag === "NO_FIX" ? "Coordinates unavailable" : `${alert.lat.toFixed(5)}°N, ${alert.lon.toFixed(5)}°E`}
               </div>
               <span
                 className={`nest-mono inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] ${
@@ -126,7 +126,7 @@ export function EmergencyAlertModal({
               >
                 {alert.positionFlag === "CURRENT_FIX"
                   ? "CURRENT GPS FIX"
-                  : "STORED LAST-KNOWN"}
+                  : alert.positionFlag === "NO_FIX" ? "NO GPS FIX" : "STORED LAST-KNOWN"}
               </span>
             </div>
 
@@ -135,12 +135,10 @@ export function EmergencyAlertModal({
                 Nearest Shore
               </div>
               <div className="text-[#4ade80] font-semibold mt-0.5">
-                {nearest.waypoint.name}
+                {alert.positionFlag === "NO_FIX" ? "Unavailable" : nearest.waypoint.name}
               </div>
               <div className="nest-mono text-white">
-                {formatDistance(nearest.haversine.distanceM)} @{" "}
-                {Math.round(nearest.bearingDeg)}°{" "}
-                {formatCompassCardinal(nearest.bearingDeg)}
+                {alert.positionFlag === "NO_FIX" ? "Awaiting location" : `${formatDistance(nearest.haversine.distanceM)} @ ${Math.round(nearest.bearingDeg)}° ${formatCompassCardinal(nearest.bearingDeg)}`}
               </div>
             </div>
 

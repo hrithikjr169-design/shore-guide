@@ -1,3 +1,4 @@
+import { cloudDemo } from "@/lib/cloudAccess";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,7 @@ interface PersistedState {
   lastSource: string;
   autoDriftEnabled: boolean;
   driftSpeed: 1 | 2;
+  recentPacketIds?: string[];
 }
 
 type Subscriber = (snapshot: PiStateSnapshot) => void;
@@ -33,16 +35,17 @@ interface PiStoreContainer {
   driftTimerStarted: boolean;
 }
 
-const PERSIST_FILE = path.join(process.cwd(), ".shore-guide-pi-state.json");
+export const liveStation = !cloudDemo && process.env.SHORE_GUIDE_MODE === "live";
+const PERSIST_FILE = process.env.SHORE_GUIDE_STATE_FILE || path.join(process.cwd(), liveStation ? ".shore-guide-live-state.json" : ".shore-guide-pi-state.json");
 
 function createFreshState(): PersistedState {
   const now = Date.now();
   return {
-    units: createInitialFleet(now).map(unit => ({ ...unit, simulated: true })),
+    units: liveStation ? [] : createInitialFleet(now).map(u=>({...u,simulated:true})),
     alerts: [],
-    totalPacketsRx: 4,
-    lastPacketAt: now,
-    lastSource: "Pi Demo Simulator",
+    totalPacketsRx: liveStation ? 0 : 4,
+    lastPacketAt: liveStation ? null : now,
+    lastSource: liveStation ? "Waiting for LoRa telemetry" : "Pi Demo Simulator",
     autoDriftEnabled: false,
     driftSpeed: 1,
   };
@@ -53,7 +56,7 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
     if (fs.existsSync(PERSIST_FILE)) {
       const raw = fs.readFileSync(PERSIST_FILE, "utf8");
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (Array.isArray(parsed.units) && parsed.units.length > 0) {
+      if (Array.isArray(parsed.units)) {
         return {
           state: {
             units: parsed.units,
@@ -61,31 +64,33 @@ function loadStateFromDisk(): { state: PersistedState; persisted: boolean } {
             totalPacketsRx:
               typeof parsed.totalPacketsRx === "number" ? parsed.totalPacketsRx : 0,
             lastPacketAt:
-              typeof parsed.lastPacketAt === "number" ? parsed.lastPacketAt : Date.now(),
+              typeof parsed.lastPacketAt === "number" ? parsed.lastPacketAt : null,
             lastSource:
               typeof parsed.lastSource === "string"
                 ? parsed.lastSource
                 : "Raspberry Pi Store",
-            autoDriftEnabled:
-              typeof parsed.autoDriftEnabled === "boolean"
-                ? parsed.autoDriftEnabled
-                : true,
+            autoDriftEnabled: !liveStation && (parsed.autoDriftEnabled ?? true),
+            recentPacketIds: Array.isArray(parsed.recentPacketIds) ? parsed.recentPacketIds.slice(-1000) : [],
             driftSpeed: parsed.driftSpeed === 2 ? 2 : 1,
           },
           persisted: true,
         };
       }
+      if (liveStation) throw new Error("Invalid state schema");
     }
   } catch {
-    // Fallback to clean in-memory state if disk read fails
+    if (liveStation) throw new Error("Cannot read live station state; inspect state file before restarting");
   }
-  return { state: createFreshState(), persisted: true };
+  return { state: createFreshState(), persisted: false };
 }
 
 function saveStateToDisk(state: PersistedState): boolean {
   try {
-    fs.writeFileSync(PERSIST_FILE + ".tmp", JSON.stringify(state, null, 2), "utf8");
-    fs.renameSync(PERSIST_FILE + ".tmp", PERSIST_FILE);
+    fs.mkdirSync(path.dirname(PERSIST_FILE), { recursive: true });
+    const temp = PERSIST_FILE + ".tmp";
+    const fd = fs.openSync(temp, "w", 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify(state), "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(temp, PERSIST_FILE);
     return true;
   } catch {
     return false;
@@ -110,13 +115,16 @@ function getContainer(): PiStoreContainer {
   return globalRef.__shoreGuidePiStore;
 }
 
+function freeDisk(): number | undefined { try {const stat=fs.statfsSync(path.dirname(PERSIST_FILE));return stat.bavail*stat.bsize;} catch {return undefined;} }
 export function getPiSnapshot(): PiStateSnapshot {
   const c = getContainer();
+  const now = Date.now();
   return {
-    units: c.state.units,
-    alerts: c.state.alerts,
+    units: liveStation ? c.state.units.map(u => u.gpsValid && now-u.lastFixTs > 60000 ? {...u,gpsValid:false,positionFlag:"STORED_LAST_KNOWN" as const} : u) : c.state.units,
+    alerts: liveStation ? c.state.alerts.map(a => a.positionFlag === "CURRENT_FIX" && now-(a.positionTs ?? a.timestamp)>60000 ? {...a,positionFlag:"STORED_LAST_KNOWN" as const} : a) : c.state.alerts,
     serverTimeMs: Date.now(),
     controller: {
+      mode: liveStation ? "LIVE" : "DEMO",
       hostname: os.hostname(),
       platform: `${os.platform()} (${os.release()})`,
       arch: os.arch(),
@@ -129,13 +137,14 @@ export function getPiSnapshot(): PiStateSnapshot {
       autoDriftEnabled: c.state.autoDriftEnabled,
       driftSpeed: c.state.driftSpeed,
       persistenceEnabled: c.persistenceEnabled,
+      diskFreeBytes: liveStation ? freeDisk() : undefined,
     },
   };
 }
 
 function emitSnapshot(persist = true) {
   const c = getContainer();
-  if (persist) c.persistenceEnabled = saveStateToDisk(c.state);
+  if (persist) c.persistenceEnabled = !cloudDemo && saveStateToDisk(c.state);
   const snap = getPiSnapshot();
   for (const listener of c.subscribers) {
     try {
@@ -147,6 +156,7 @@ function emitSnapshot(persist = true) {
 }
 
 export function ensurePiDriftLoop() {
+  if (liveStation) return;
   const c = getContainer();
   if (c.driftTimerStarted) return;
   c.driftTimerStarted = true;
@@ -222,10 +232,10 @@ function recordAlert(
   unit: FishermanUnit,
   alertType: Exclude<AlertType, "NONE">,
   source: string,
-  ts: number
+  ts: number,
+  eventId?: string
 ) {
   const c = getContainer();
-  if (c.state.alerts.some(a => a.deviceId === unit.id && a.alertType === alertType && a.status !== "RESCUED")) return;
   const event: AlertEvent = {
     id: `${unit.id}-${alertType}-${ts}`,
     deviceId: unit.id,
@@ -236,41 +246,62 @@ function recordAlert(
     lon: unit.gpsValid ? unit.lon : unit.storedLon,
     positionFlag: unit.positionFlag,
     timestamp: ts,
+    positionTs: unit.lastFixTs || undefined,
+    eventId,
     rssiDbm: unit.rssiDbm,
     status: "ACTIVE",
     source,
   };
-  c.state.alerts = [event, ...c.state.alerts];
+  const all = [event, ...c.state.alerts];
+  c.state.alerts = liveStation ? all.filter(a=>a.status!=="RESCUED").concat(all.filter(a=>a.status==="RESCUED").slice(0,500)) : all.slice(0,80);
 }
 
-export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateSnapshot {
+export function ingestTelemetryPacket(packet: IncomingTelemetryPacket, receipt?: { id: string; ts: number }): PiStateSnapshot {
   const c = getContainer();
-  const ts = Date.now();
+  if (receipt && c.state.recentPacketIds?.includes(receipt.id)) {
+    if (!c.persistenceEnabled) emitSnapshot();
+    return getPiSnapshot();
+  }
+  const ts = receipt?.ts ?? Date.now();
   const alertType = normalizeAlertType(packet.alert);
-  const posFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
+  const reportedFlag = normalizePositionFlag(packet.positionFlag, packet.gpsValid);
+  const hasCoords = typeof packet.lat === "number" && Number.isFinite(packet.lat) && Math.abs(packet.lat) <= 90 && typeof packet.lon === "number" && Number.isFinite(packet.lon) && Math.abs(packet.lon) <= 180;
+  const sampleTs = Math.max(0, ts - (packet.fixAgeMs ?? 0));
+  const posFlag = liveStation && reportedFlag === "CURRENT_FIX" ? (!hasCoords || packet.gpsValid === false ? "NO_FIX" : ts - sampleTs > 15000 ? "STORED_LAST_KNOWN" : "CURRENT_FIX") : reportedFlag;
   const gpsValid = posFlag === "CURRENT_FIX";
   const sourceLabel = packet.source ?? "ESP32 Shore Serial";
 
-  c.state.units = c.state.units.filter(u => !(u.simulated === true && u.id === packet.id));
-  const idx = c.state.units.findIndex((u) => u.id === packet.id && u.simulated !== true);
+  const idx = c.state.units.findIndex((u) => u.id === packet.id);
+  if (liveStation && idx >= 0 && ts < c.state.units[idx].lastPacketTs) {
+    // Preserve late distress reports without replacing the newest vessel readings.
+    if (alertType !== "NONE" && !c.state.alerts.some(a=>a.deviceId===packet.id && a.alertType===alertType && (a.status!=="RESCUED" || (!!packet.eventId && a.eventId===packet.eventId)))) recordAlert(c.state.units[idx],alertType,sourceLabel,ts,packet.eventId);
+    if (receipt) c.state.recentPacketIds=[...(c.state.recentPacketIds??[]).slice(-999),receipt.id];
+    c.state.totalPacketsRx++; emitSnapshot(); return getPiSnapshot();
+  }
   if (idx >= 0) {
     const existing = c.state.units[idx];
     const nextLat = packet.lat ?? existing.lat;
     const nextLon = packet.lon ?? existing.lon;
+    const newerFix = !liveStation || sampleTs >= existing.lastFixTs;
+    const useCurrentFix = gpsValid && newerFix;
+    const useStoredFix = posFlag === "STORED_LAST_KNOWN" && hasCoords && newerFix && (!liveStation || packet.fixAgeMs !== undefined || existing.lastFixTs === 0);
+    const effectiveFlag = liveStation && (!hasCoords || posFlag === "NO_FIX") && (existing.lastFixTs > 0 || existing.positionFlag === "STORED_LAST_KNOWN") ? "STORED_LAST_KNOWN" : liveStation && !hasCoords ? "NO_FIX" : !newerFix && hasCoords ? existing.positionFlag : posFlag;
     const updated: FishermanUnit = {
       ...existing,
+      simulated: !liveStation,
       fisherman: packet.fisherman ?? existing.fisherman,
       boatName: packet.boatName ?? existing.boatName,
-      lat: gpsValid ? nextLat : existing.lat,
-      lon: gpsValid ? nextLon : existing.lon,
-      storedLat: gpsValid ? nextLat : existing.storedLat,
-      storedLon: gpsValid ? nextLon : existing.storedLon,
-      positionFlag: posFlag,
-      gpsValid,
-      lastFixTs: gpsValid ? ts : existing.lastFixTs,
+      lat: useCurrentFix ? nextLat : existing.lat,
+      lon: useCurrentFix ? nextLon : existing.lon,
+      storedLat: useCurrentFix || useStoredFix ? nextLat : existing.storedLat,
+      storedLon: useCurrentFix || useStoredFix ? nextLon : existing.storedLon,
+      positionFlag: effectiveFlag,
+      gpsValid: effectiveFlag === "CURRENT_FIX",
+      lastFixTs: useCurrentFix || (useStoredFix && packet.fixAgeMs !== undefined) ? sampleTs : existing.lastFixTs,
       lastPacketTs: ts,
       headingDeg: packet.heading ?? existing.headingDeg,
       speedKnots: packet.speedKnots ?? existing.speedKnots,
+      batteryReported: liveStation ? packet.bat !== undefined : undefined,
       batteryV: packet.bat ?? existing.batteryV,
       batteryPct: packet.bat
         ? Math.max(0, Math.min(100, Math.round(((packet.bat - 3.3) / 0.9) * 100)))
@@ -278,54 +309,80 @@ export function ingestTelemetryPacket(packet: IncomingTelemetryPacket): PiStateS
       rssiDbm: packet.rssi ?? existing.rssiDbm,
       snrDb: packet.snr ?? existing.snrDb,
       alertType,
+      waterIngress: packet.waterIngress,
+      abnormalTilt: packet.abnormalTilt,
+      mainPowerFailure: packet.mainPowerFailure,
+      severeImpact: packet.severeImpact,
+      safetySampleTs: ts,
       accelG: packet.accelG ?? existing.accelG,
       immobileSeconds: packet.immobileSeconds ?? existing.immobileSeconds,
-      trail: gpsValid
-        ? [...existing.trail.slice(-19), { lat: nextLat, lon: nextLon, ts }]
+      satellites: packet.satellites,
+      hdop: packet.hdop,
+      courseReported: packet.heading !== undefined && useCurrentFix,
+      speedReported: packet.speedKnots !== undefined && useCurrentFix,
+      trail: useCurrentFix && sampleTs > existing.lastFixTs
+        ? [...existing.trail.slice(liveStation ? -359 : -19), { lat: nextLat, lon: nextLon, ts: sampleTs }]
         : existing.trail,
       sourceLabel,
-      simulated: false,
     };
     c.state.units[idx] = updated;
-    if (alertType !== "NONE") {
-      recordAlert(updated, alertType, sourceLabel, ts);
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && (a.status !== "RESCUED" || (!!packet.eventId && a.eventId === packet.eventId))))) {
+      recordAlert(updated, alertType, sourceLabel, ts, packet.eventId);
     }
   } else {
-    const lat = packet.lat ?? 8.435;
-    const lon = packet.lon ?? 76.895;
-    const batV = packet.bat ?? 3.9;
+    const lat = packet.lat ?? (liveStation ? 0 : 8.435);
+    const lon = packet.lon ?? (liveStation ? 0 : 76.895);
+    const batV = packet.bat ?? (liveStation ? 0 : 3.9);
     const created: FishermanUnit = {
       id: packet.id,
-      fisherman: packet.fisherman ?? `Wearable (${packet.id})`,
+      simulated: !liveStation,
+      fisherman: packet.fisherman ?? `Boat device (${packet.id})`,
       boatName: packet.boatName ?? "Live LoRa Vessel",
       lat,
       lon,
       storedLat: lat,
       storedLon: lon,
-      positionFlag: posFlag,
+      positionFlag: liveStation && !hasCoords ? "NO_FIX" : posFlag,
       gpsValid,
-      lastFixTs: ts,
+      lastFixTs: liveStation ? (gpsValid || (posFlag === "STORED_LAST_KNOWN" && hasCoords && packet.fixAgeMs !== undefined) ? sampleTs : 0) : ts,
       lastPacketTs: ts,
-      headingDeg: packet.heading ?? 45,
-      speedKnots: packet.speedKnots ?? 1.2,
+      headingDeg: packet.heading ?? (liveStation ? 0 : 45),
+      speedKnots: packet.speedKnots ?? (liveStation ? 0 : 1.2),
+      batteryReported: liveStation ? packet.bat !== undefined : undefined,
       batteryV: batV,
       batteryPct: Math.max(0, Math.min(100, Math.round(((batV - 3.3) / 0.9) * 100))),
-      rssiDbm: packet.rssi ?? -82,
-      snrDb: packet.snr ?? 5.5,
+      rssiDbm: packet.rssi ?? (liveStation ? 0 : -82),
+      snrDb: packet.snr ?? (liveStation ? 0 : 5.5),
       alertType,
+      waterIngress: packet.waterIngress,
+      abnormalTilt: packet.abnormalTilt,
+      mainPowerFailure: packet.mainPowerFailure,
+      severeImpact: packet.severeImpact,
+      safetySampleTs: ts,
       accelG: packet.accelG ?? 1.0,
       immobileSeconds: packet.immobileSeconds ?? 0,
-      trail: [{ lat, lon, ts }],
+      satellites: packet.satellites,
+      hdop: packet.hdop,
+      courseReported: gpsValid && packet.heading !== undefined,
+      speedReported: gpsValid && packet.speedKnots !== undefined,
+      trail: gpsValid ? [{ lat, lon, ts: sampleTs }] : [],
       sourceLabel,
     };
     c.state.units = [created, ...c.state.units];
-    if (alertType !== "NONE") {
-      recordAlert(created, alertType, sourceLabel, ts);
+    if (alertType !== "NONE" && (!liveStation || !c.state.alerts.some(a => a.deviceId === packet.id && a.alertType === alertType && (a.status !== "RESCUED" || (!!packet.eventId && a.eventId === packet.eventId))))) {
+      recordAlert(created, alertType, sourceLabel, ts, packet.eventId);
     }
   }
 
+  if (liveStation) {
+    const unit = c.state.units.find(u=>u.id===packet.id)!;
+    c.state.alerts = c.state.alerts.map(a => a.deviceId===unit.id && a.status!=="RESCUED" && unit.positionFlag!=="NO_FIX" && unit.lastFixTs >= (a.positionTs ?? 0) ? {...a,lat:unit.gpsValid?unit.lat:unit.storedLat,lon:unit.gpsValid?unit.lon:unit.storedLon,positionFlag:unit.positionFlag,positionTs:unit.lastFixTs,rssiDbm:unit.rssiDbm} : a);
+    const open = c.state.alerts.find(a=>a.deviceId===unit.id && a.status!=="RESCUED");
+    unit.alertType = open?.alertType ?? "NONE";
+  }
+  if (receipt) c.state.recentPacketIds = [...(c.state.recentPacketIds ?? []).slice(-999), receipt.id];
   c.state.totalPacketsRx += 1;
-  c.state.lastPacketAt = ts;
+  c.state.lastPacketAt = Math.max(c.state.lastPacketAt ?? 0,ts);
   c.state.lastSource = sourceLabel;
   emitSnapshot();
   return getPiSnapshot();
@@ -341,22 +398,23 @@ export type SimulationCommand =
   | { type: "RESET_FLEET" };
 
 export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
+  if (liveStation) throw new Error("Simulation disabled in live mode");
   const c = getContainer();
   const ts = Date.now();
+  if ("deviceId" in cmd && !c.state.units.some(u=>u.id===cmd.deviceId && u.simulated===true)) throw new Error("Unknown simulation device");
+  if (cmd.type==="SET_AUTO_DRIFT" && typeof cmd.enabled!=="boolean") throw new Error("Invalid enabled");
+  if (cmd.type==="SET_DRIFT_SPEED" && cmd.speed!==1 && cmd.speed!==2) throw new Error("Invalid speed");
+  if (cmd.type==="TRIGGER_ALERT" && !["SOS_MANUAL","BOAT_DAMAGE_SUSPECTED","IMMOBILITY"].includes(cmd.alertType)) throw new Error("Invalid alert");
 
-  if ("deviceId" in cmd && !c.state.units.some(u => u.id === cmd.deviceId && u.simulated === true)) throw new Error("Unknown simulation device");
-  if (cmd.type === "SET_AUTO_DRIFT" && typeof cmd.enabled !== "boolean") throw new Error("Invalid enabled");
-  if (cmd.type === "SET_DRIFT_SPEED" && cmd.speed !== 1 && cmd.speed !== 2) throw new Error("Invalid speed");
-  if (cmd.type === "TRIGGER_ALERT" && !["SOS_MANUAL", "FALL_DETECTED", "IMMOBILITY"].includes(cmd.alertType)) throw new Error("Invalid alert");
   switch (cmd.type) {
     case "TRIGGER_ALERT": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
+        if (u.id !== cmd.deviceId || u.simulated!==true) return u;
         const nextUnit: FishermanUnit = {
           ...u,
           alertType: cmd.alertType,
           lastPacketTs: ts,
-          accelG: cmd.alertType === "FALL_DETECTED" ? 3.24 : u.accelG,
+          accelG: cmd.alertType === "BOAT_DAMAGE_SUSPECTED" ? 3.24 : u.accelG,
           immobileSeconds: cmd.alertType === "IMMOBILITY" ? 120 : u.immobileSeconds,
         };
         recordAlert(nextUnit, cmd.alertType, "Live Demo Mode (Pi Backend)", ts);
@@ -369,7 +427,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "CLEAR_DEVICE_ALERT": {
       c.state.units = c.state.units.map((u) =>
-        u.id === cmd.deviceId && u.simulated === true ? { ...u, alertType: "NONE", accelG: 1.0 } : u
+        u.id === cmd.deviceId && u.simulated===true ? { ...u, alertType: "NONE", accelG: 1.0 } : u
       );
       c.state.alerts = c.state.alerts.map((a) =>
         a.deviceId === cmd.deviceId && a.source === "Live Demo Mode (Pi Backend)" && a.status !== "RESCUED"
@@ -380,7 +438,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "TOGGLE_GPS_LOSS": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
+        if (u.id !== cmd.deviceId || u.simulated!==true) return u;
         const nextValid = !u.gpsValid;
         return {
           ...u,
@@ -394,7 +452,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
     }
     case "STEP_GPS_DRIFT": {
       c.state.units = c.state.units.map((u) => {
-        if (u.id !== cmd.deviceId || u.simulated !== true) return u;
+        if (u.id !== cmd.deviceId || u.simulated!==true) return u;
         const nextLat = Number((u.lat - 0.0022).toFixed(5));
         const nextLon = Number((u.lon - 0.0028).toFixed(5));
         return {
@@ -423,8 +481,7 @@ export function runSimulationCommand(cmd: SimulationCommand): PiStateSnapshot {
       break;
     }
     case "RESET_FLEET": {
-      c.state.units = [...c.state.units.filter(u => u.simulated !== true), ...createFreshState().units.filter(u => !c.state.units.some(live => live.simulated !== true && live.id === u.id))];
-      c.state.alerts = c.state.alerts.filter(a => a.source !== "Live Demo Mode (Pi Backend)");
+      c.state = createFreshState();
       break;
     }
   }
@@ -441,8 +498,8 @@ export function updateAlertStatusOnPi(
   const c = getContainer();
   const ts = Date.now();
   const target = c.state.alerts.find((a) => a.id === alertId);
-
   if (!target) throw new Error("Unknown alert ID");
+
   c.state.alerts = c.state.alerts.map((a) => {
     if (a.id !== alertId) return a;
     return {
@@ -456,9 +513,9 @@ export function updateAlertStatusOnPi(
     };
   });
 
-  if (target && status === "RESCUED" && !c.state.alerts.some(a => a.deviceId === target.deviceId && a.status !== "RESCUED")) {
+  if (target && status === "RESCUED") {
     c.state.units = c.state.units.map((u) =>
-      u.id === target.deviceId ? { ...u, alertType: "NONE", accelG: 1.0 } : u
+      u.id === target.deviceId ? { ...u, alertType: c.state.alerts.find(a=>a.deviceId===u.id && a.status!=="RESCUED")?.alertType ?? "NONE" } : u
     );
   }
 

@@ -33,7 +33,7 @@ interface NavigationSimulatorProps {
 }
 
 type GpsSimState = "VALID" | "STORED_FALLBACK" | "NO_FIX_COLD";
-type MotionProfile = "NORMAL" | "FALL_SEQUENCE" | "IMMOBILITY" | "MANUAL_SOS";
+type MotionProfile = "NORMAL" | "DAMAGE_SCENARIO" | "IMMOBILITY" | "MANUAL_SOS";
 
 export function NavigationSimulator({
   units,
@@ -85,14 +85,14 @@ export function NavigationSimulator({
   const activeAlert: AlertType =
     motionProfile === "MANUAL_SOS"
       ? "SOS_MANUAL"
-      : motionProfile === "FALL_SEQUENCE"
-        ? "FALL_DETECTED"
+      : motionProfile === "DAMAGE_SCENARIO"
+        ? "BOAT_DAMAGE_SUSPECTED"
         : motionProfile === "IMMOBILITY"
           ? "IMMOBILITY"
           : "NONE";
 
   const simulatedAccelG =
-    motionProfile === "FALL_SEQUENCE"
+    motionProfile === "DAMAGE_SCENARIO"
       ? 3.18
       : motionProfile === "IMMOBILITY"
         ? 0.99
@@ -118,7 +118,7 @@ export function NavigationSimulator({
         <div className="nest-card-surface p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="nest-eyebrow">
-              {"{ WEARABLE GUIDANCE & OLED SIMULATOR }"}
+              {"{ BOAT-MOUNTED GUIDANCE & OLED SIMULATOR }"}
               <span className="nest-cursor">_</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-medium text-white tracking-tight">
@@ -152,7 +152,7 @@ export function NavigationSimulator({
           <div className="nest-card-surface p-6 space-y-5 h-full">
             <h3 className="text-lg font-semibold text-white flex items-center gap-2">
               <Cpu className="w-4 h-4 text-[#ea2845]" />
-              Wearable Sensor Inputs
+              Boat Sensor Inputs
             </h3>
 
             {/* GPS Fix State */}
@@ -353,12 +353,12 @@ export function NavigationSimulator({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMotionProfile("FALL_SEQUENCE")}
+                  onClick={() => setMotionProfile("DAMAGE_SCENARIO")}
                   className={`nest-btn py-2 px-2.5 text-xs ${
-                    motionProfile === "FALL_SEQUENCE" ? "nest-btn-crimson" : "nest-btn-dark"
+                    motionProfile === "DAMAGE_SCENARIO" ? "nest-btn-crimson" : "nest-btn-dark"
                   }`}
                 >
-                  Fall + Impact
+                  Damage / Capsize
                 </button>
                 <button
                   type="button"
@@ -430,8 +430,8 @@ export function NavigationSimulator({
                       >
                         {activeAlert === "SOS_MANUAL"
                           ? "SOS TX!"
-                          : activeAlert === "FALL_DETECTED"
-                            ? "FALL!"
+                          : activeAlert === "BOAT_DAMAGE_SUSPECTED"
+                            ? "DAMAGE!"
                             : activeAlert === "IMMOBILITY"
                               ? "IMMOB!"
                               : "LoRa RDY"}
@@ -669,12 +669,12 @@ export function NavigationSimulator({
               <ol className="text-[11px] space-y-1.5 text-white/65">
                 <li
                   className={`p-2.5 rounded-xl border ${
-                    motionProfile === "FALL_SEQUENCE"
+                    motionProfile === "DAMAGE_SCENARIO"
                       ? "border-[#ea2845] bg-[#ea2845]/15 text-white"
                       : "border-white/10 bg-black/40"
                   }`}
                 >
-                  <strong>Stage A (Fall):</strong> Free-fall (&lt;0.4g) → Impact (&gt;2.8g) → Stillness
+                  <strong>Stage A (Damage):</strong> Simulated severe impact or sustained abnormal tilt; thresholds require sea trials.
                 </li>
                 <li
                   className={`p-2.5 rounded-xl border ${

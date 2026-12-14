@@ -14,7 +14,7 @@ export const SIX_STAGE_FLOW: SystemStage[] = [
     title: "Data Acquisition",
     shortTitle: "Acquisition",
     summary:
-      "Wearable sensors continuously sample satellite coordinates, 3-axis magnetic heading, 6-axis motion/acceleration, and the GPIO32 manual SOS switch.",
+      "Boat-mounted sensors continuously sample satellite coordinates, 3-axis magnetic heading, 6-axis motion/acceleration, and the GPIO32 manual SOS switch.",
     inputs: ["NEO-6M GPS NMEA (UART2)", "QMC5883L Compass (I2C)", "MPU6050 IMU (I2C)", "SOS Push Button (GPIO32)"],
     processing: "Hardware sampling & NMEA sentence decoding via TinyGPS++ on ESP32.",
     outputs: ["Raw lat/lon & fix validity", "Raw heading H_raw", "3-axis accel magnitude |a|", "SOS button state"],
@@ -44,9 +44,9 @@ export const SIX_STAGE_FLOW: SystemStage[] = [
     title: "Emergency Alert",
     shortTitle: "Alert",
     summary:
-      "Detects manual SOS press (GPIO32→GND), free-fall + impact peak + stillness, or prolonged immobility, triggering local audio/visual cues.",
-    inputs: ["SOS switch LOW", "Free-fall (<0.4g) → Impact (>2.8g) → Stillness", "Immobility timer"],
-    processing: "Multi-stage fall & immobility finite-state machine with debounce & threshold filtering.",
+      "Detects manual SOS press (GPIO32→GND), suspected severe impact or sustained abnormal tilt (proposed), or prolonged immobility, triggering local audio/visual cues.",
+    inputs: ["SOS switch LOW", "Severe impact or sustained abnormal tilt (thresholds TBD)", "Immobility timer"],
+    processing: "Proposed impact and tilt filtering with persistence checks; sea-trial validation pending.",
     outputs: ["Buzzer tone on GPIO26", "Warning LED flash on GPIO25", "Priority emergency packet trigger"],
   },
   {
@@ -83,10 +83,10 @@ export interface ComparisonRow {
 export const SYSTEM_COMPARISON: ComparisonRow[] = [
   {
     technology: "SHORE GUIDE (Proposed LoRa System)",
-    individualWearable: "Yes — worn by individual fisherman",
+    individualWearable: "No — fixed to fishing boat",
     offshoreCoverage: "Point-to-point LoRa (sea trials to verify range)",
     approxCost: "~₹5,000 prototype setup",
-    autoFallImmobility: "Yes (MPU6050 fall + immobility)",
+    autoFallImmobility: "Proposed MPU6050 damage / capsize detection",
     shoreDirectionAid: "Yes (0.96\" OLED arrow + distance)",
   },
   {
@@ -133,10 +133,10 @@ export const PROJECT_METADATA = {
   college: "College of Engineering Muttathara (CAPE Kerala)",
   university: "APJ Abdul Kalam Technological University",
   team: [
-    { name: "Afthab S S", regNo: "CEM23EC004", focus: "System Architecture & Wearable Firmware" },
+    { name: "Afthab S S", regNo: "CEM23EC004", focus: "System Architecture & Boat-mounted Firmware" },
     { name: "Hrithik Raj D R", regNo: "CEM23EC017", focus: "LoRa RF Link & Shore Receiver Interface" },
     { name: "Neha B", regNo: "CEM23EC025", focus: "GPS/Compass Navigation Math & OLED UI" },
-    { name: "Muhammed Yasin S", regNo: "CEM23EC024", focus: "MPU6050 Fall Logic, Power Stage & Testing" },
+    { name: "Muhammed Yasin S", regNo: "CEM23EC024", focus: "MPU6050 Boat Damage Logic, Power Stage & Testing" },
   ],
   mentors: [
     { name: "Biju P", role: "Project Guide", title: "Assistant Professor, Dept. of ECE" },
@@ -157,7 +157,7 @@ export const PROJECT_METADATA = {
     {
       title: "Over-Water LoRa Range & Fresnel Clearance",
       detail:
-        "Sea-surface wave crests, low wearable antenna height, and salt-water multipath affect RF propagation. Elevated shore-station antennas and spreading factor tuning must be characterized in sea trials.",
+        "Sea-surface wave crests, low boat antenna height, and salt-water multipath affect RF propagation. Elevated shore-station antennas and spreading factor tuning must be characterized in sea trials.",
     },
     {
       title: "GPS Fix Reliability Under Motion",
@@ -167,10 +167,10 @@ export const PROJECT_METADATA = {
   ],
   futureScope: [
     "Controlled coastal & open-water sea trials to measure actual packet delivery ratio, range, and GPS recovery time",
-    "Shore-to-Wearable ACK (acknowledgment) handshake so the fisherman sees confirmation on OLED that rescue was alerted",
+    "Shore-to-Boat ACK (acknowledgment) handshake so the fisherman sees confirmation on OLED that rescue was alerted",
     "Multi-receiver coastal relay network, LoRaWAN gateway integration, or satellite fallback for deep-sea coverage",
-    "Water-immersion conductivity sensor to automatically trigger overboard alerts alongside MPU6050 motion events",
-    "Custom 4-layer PCB miniaturization and IP67/IP68 wearable life-jacket enclosure",
+    "Water-immersion conductivity sensor to detect possible water ingress alongside MPU6050 motion events",
+    "Custom 4-layer PCB miniaturization and IP67/IP68 fixed marine enclosure",
     "Live PC/Web rescue coordination dashboard with Web Serial & WebSocket hardware ingestion (prototyped in this app)",
   ],
 };

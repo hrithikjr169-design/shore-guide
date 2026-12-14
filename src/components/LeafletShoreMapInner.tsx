@@ -11,7 +11,7 @@ import {
   Maximize2,
   Radio,
 } from "lucide-react";
-import { COASTLINE_POLYLINE, SHORE_WAYPOINTS } from "@/data/coastline";
+import { SHORE_WAYPOINTS, COASTLINE_POLYLINE } from "@/data/coastline";
 import {
   findNearestCoastlinePoint,
   formatCompassCardinal,
@@ -27,10 +27,11 @@ interface LeafletShoreMapInnerProps {
   nowMs: number;
 }
 
-type MapLayerMode = "OSM_DARK" | "OSM_LIGHT" | "OFFLINE_VECTOR";
+type MapLayerMode = "OSM_DARK" | "OSM_LIGHT";
 
 const DEFAULT_CENTER: [number, number] = [8.438, 76.922];
 const DEFAULT_ZOOM = 12;
+const escapeHtml = (value: string) => value.replace(/[&<>"\x27]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\x27":"&#39;"}[c] ?? c));
 
 export default function LeafletShoreMapInner({
   units,
@@ -40,14 +41,20 @@ export default function LeafletShoreMapInner({
 }: LeafletShoreMapInnerProps) {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+
   const staticOverlayGroupRef = useRef<L.LayerGroup | null>(null);
   const dynamicGroupRef = useRef<L.LayerGroup | null>(null);
+  const markerGroupRef = useRef<L.LayerGroup | null>(null);
+  const markersRef = useRef(new Map<string,{marker:L.Marker;html:string}>());
+  const [follow, setFollow] = useState(false);
+  const [offline,setOffline]=useState(false);
+  const tilesRef=useRef<L.TileLayer|null>(null);
+  const coastRef=useRef<L.Polyline|null>(null);
 
   const [layerMode, setLayerMode] = useState<MapLayerMode>("OSM_DARK");
   const [showRangeRings, setShowRangeRings] = useState(true);
   const [showTrails, setShowTrails] = useState(true);
-  const [tileWarning, setTileWarning] = useState(false);
+  
 
   const selectedUnit = units.find((u) => u.id === selectedUnitId) ?? units[0];
   const selectedActiveLat = selectedUnit
@@ -62,7 +69,7 @@ export default function LeafletShoreMapInner({
     : DEFAULT_CENTER[1];
 
   const selectedNearestShore = useMemo(() => {
-    if (!selectedUnit) return null;
+    if (!selectedUnit || selectedUnit.positionFlag === "NO_FIX") return null;
     return findNearestCoastlinePoint(
       selectedActiveLat,
       selectedActiveLon,
@@ -78,10 +85,29 @@ export default function LeafletShoreMapInner({
       zoom: DEFAULT_ZOOM,
       zoomControl: true,
       attributionControl: true,
+      minZoom: 3,
+      maxZoom: 16,
     });
 
+    map.attributionControl.setPrefix("Shore Guide · not for navigation");
+    const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(map);
+    tilesRef.current=tiles;
+    tiles.on("tileerror",()=>setOffline(true));
+    coastRef.current=L.polyline(COASTLINE_POLYLINE,{color:"#1591ac",weight:3,dashArray:"6 4",interactive:false});
+    const coordinateControl = new L.Control({position:"bottomright"});
+    coordinateControl.onAdd = () => {
+      const el = L.DomUtil.create("div","marine-coordinates");
+      const update = () => {const p=map.getCenter();el.textContent="Map center · "+p.lat.toFixed(5)+"°, "+p.lng.toFixed(5)+"°";};
+      map.on("move",update);update();return el;
+    };
+    coordinateControl.addTo(map);
     const staticGroup = L.layerGroup().addTo(map);
     const dynamicGroup = L.layerGroup().addTo(map);
+    markerGroupRef.current = L.layerGroup().addTo(map);
+    map.on("dragstart", () => setFollow(false));
 
     mapRef.current = map;
     staticOverlayGroupRef.current = staticGroup;
@@ -90,80 +116,35 @@ export default function LeafletShoreMapInner({
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
+
       staticOverlayGroupRef.current = null;
       dynamicGroupRef.current = null;
+      markerGroupRef.current = null;
+      tilesRef.current=null;coastRef.current=null;
+      markersRef.current.clear();
     };
   }, []);
 
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-      tileLayerRef.current = null;
-    }
-
-    setTileWarning(false);
-
-    if (layerMode !== "OFFLINE_VECTOR") {
-      const tileLayer = L.tileLayer(
-        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          attribution: "&copy; OpenStreetMap contributors",
-          maxZoom: 18,
-        }
-      );
-      let errCount = 0;
-      tileLayer.on("tileerror", () => {
-        errCount += 1;
-        if (errCount >= 3) {
-          setTileWarning(true);
-        }
-      });
-      tileLayer.addTo(map);
-      tileLayerRef.current = tileLayer;
-    }
-  }, [layerMode]);
+  useEffect(()=>{const map=mapRef.current,tiles=tilesRef.current,coast=coastRef.current;if(!map||!tiles||!coast)return;if(offline){map.removeLayer(tiles);coast.addTo(map);}else{map.removeLayer(coast);tiles.addTo(map);}},[offline]);
 
   useEffect(() => {
     const group = staticOverlayGroupRef.current;
     if (!group) return;
     group.clearLayers();
 
-    const landCoords: [number, number][] = [
-      ...COASTLINE_POLYLINE,
-      [8.32, 77.12],
-      [8.56, 77.12],
-    ];
-    L.polygon(landCoords, {
-      color: "#ea2845",
-      weight: 1.5,
-      opacity: layerMode === "OFFLINE_VECTOR" ? 0.75 : 0.4,
-      fillColor: "#171416",
-      fillOpacity: layerMode === "OFFLINE_VECTOR" ? 0.9 : 0.1,
-    }).addTo(group);
-
-    L.polyline(COASTLINE_POLYLINE, {
-      color: "#ea2845",
-      weight: 2.2,
-      opacity: 0.8,
-    }).addTo(group);
-
     const shoreBase = SHORE_WAYPOINTS[0];
     if (showRangeRings) {
       for (const radiusM of [2000, 4000, 6000]) {
         L.circle([shoreBase.lat, shoreBase.lon], {
           radius: radiusM,
-          color: "#ea2845",
+          color: "#22b8cf",
           weight: 1,
-          opacity: 0.32,
-          dashArray: "6 6",
+          opacity: 0.65,
+          dashArray: "3 7",
           fill: false,
         })
           .bindTooltip(
-            `${radiusM / 1000} km LoRa ref (Phase 1 — sea trials pending)`,
+            `${radiusM / 1000} km distance reference (not radio coverage)`,
             { sticky: true }
           )
           .addTo(group);
@@ -209,7 +190,7 @@ export default function LeafletShoreMapInner({
     if (!group) return;
     group.clearLayers();
 
-    if (selectedUnit && selectedNearestShore) {
+    if (selectedUnit && selectedUnit.positionFlag !== "NO_FIX" && selectedNearestShore) {
       L.polyline(
         [
           [selectedActiveLat, selectedActiveLon],
@@ -231,10 +212,15 @@ export default function LeafletShoreMapInner({
         .addTo(group);
     }
 
+    const markerGroup = markerGroupRef.current;
+    if (!markerGroup) return;
+    const visible = new Set(units.filter(u => u.positionFlag !== "NO_FIX").map(u => u.id));
+    for (const [id, entry] of markersRef.current) if (!visible.has(id)) {markerGroup.removeLayer(entry.marker); markersRef.current.delete(id);}
     for (const unit of units) {
+      if (unit.positionFlag === "NO_FIX") continue;
       const lat = unit.gpsValid ? unit.lat : unit.storedLat;
       const lon = unit.gpsValid ? unit.lon : unit.storedLon;
-      const isSelected = unit.id === selectedUnitId;
+      const isSelected = unit.id === selectedUnit?.id;
       const hasAlert = unit.alertType !== "NONE";
       const isStale = !unit.gpsValid;
 
@@ -244,87 +230,63 @@ export default function LeafletShoreMapInner({
           : "#ea2845"
         : isStale
           ? "#f59e0b"
-          : "#22c55e";
+          : "#0899cf";
 
       const badgeText = hasAlert
         ? unit.alertType === "SOS_MANUAL"
           ? "SOS!"
-          : unit.alertType === "FALL_DETECTED"
-            ? "FALL!"
+          : unit.alertType === "BOAT_DAMAGE_SUSPECTED"
+            ? "DAMAGE!"
             : "IMMOB!"
         : isStale
           ? "STORED"
           : "";
 
       if (showTrails && unit.trail.length > 1) {
+        L.polyline(unit.trail.map((pt) => [pt.lat, pt.lon] as [number, number]), {color,weight:7,opacity:0.14,interactive:false}).addTo(group);
         L.polyline(
           unit.trail.map((pt) => [pt.lat, pt.lon] as [number, number]),
           {
             color,
-            weight: 1.8,
+            weight: 2.5,
             opacity: 0.6,
-            dashArray: "4 4",
+            
           }
         ).addTo(group);
       }
 
       const nearest = findNearestCoastlinePoint(lat, lon, SHORE_WAYPOINTS);
 
-      const markerHtml = `
-        <div style="position:relative;display:flex;align-items:center;pointer-events:auto;">
-          <div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
-            ${
-              hasAlert
-                ? `<span class="sg-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;border:2px solid ${color};background:${
-                    unit.alertType === "IMMOBILITY"
-                      ? "rgba(245,158,11,0.28)"
-                      : "rgba(234,40,69,0.3)"
-                  };"></span>`
-                : ""
-            }
-            ${
-              isSelected
-                ? `<span style="position:absolute;width:28px;height:28px;border-radius:9999px;border:1.5px dashed #ffffff;"></span>`
-                : ""
-            }
-            <svg width="20" height="20" viewBox="-12 -12 24 24" style="transform:rotate(${
-              unit.headingDeg
-            }deg);filter:drop-shadow(0 1px 3px rgba(0,0,0,0.85));">
-              <polygon points="0,-10 7,8 0,4 -7,8" fill="${color}" stroke="#050303" stroke-width="1.5" />
-            </svg>
-          </div>
-          <div style="margin-left:4px;padding:2px 7px;border-radius:999px;background:rgba(12,12,12,0.92);border:1px solid ${color};color:#ffffff;font-family:'Geist Mono',monospace;font-size:10px;font-weight:500;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,0.65);">
-            ${unit.id}${badgeText ? ` • <span style="color:${color}">${badgeText}</span>` : ""}
-          </div>
-        </div>
-      `;
-
+      const safeId = unit.id.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] ?? c));
+      const markerHtml = `<div class="marine-marker ${isSelected?"selected":""}" style="--marker:${color}"><div class="marine-pin">${hasAlert?'<span class="sg-pulse-ring marine-pulse"></span>':""}<svg width="20" height="20" viewBox="-12 -12 24 24" style="transform:rotate(${unit.courseReported !== false && Number.isFinite(unit.headingDeg)?unit.headingDeg:0}deg)">${unit.courseReported === false || isStale ? '<circle r="5" fill="currentColor" style="color:var(--marker)"/>' : '<path d="M0 -10 L7 8 L0 4 L-7 8 Z" fill="white"/>'}</svg></div><div class="marine-marker-label">${safeId}${badgeText?" · "+badgeText:""}</div></div>`;
       const icon = L.divIcon({
         className: "",
-        iconSize: [148, 30],
-        iconAnchor: [15, 15],
+        iconSize: [148, 38],
+        iconAnchor: [19, 19],
         html: markerHtml,
       });
 
-      const marker = L.marker([lat, lon], {
-        icon,
-        zIndexOffset: hasAlert ? 1000 : isSelected ? 500 : 100,
-      });
-      marker.on("click", () => {
-        onSelectUnit(unit.id);
-      });
-      marker.bindPopup(
+      let entry = markersRef.current.get(unit.id);
+      if (!entry) {
+        const marker = L.marker([lat,lon], {icon});
+        marker.on("click", () => onSelectUnit(unit.id));
+        marker.addTo(markerGroup);
+        entry = {marker, html:markerHtml};
+        markersRef.current.set(unit.id,entry);
+      }
+      const marker = entry.marker;
+      marker.setLatLng([lat,lon]).setZIndexOffset(hasAlert?1000:isSelected?500:100);
+      if (entry.html !== markerHtml) {marker.setIcon(icon);entry.html=markerHtml;}
+      const popup =
         `<div style="font-size:12px;line-height:1.45;min-width:190px">
-          <strong style="color:${color}">${unit.id}</strong> — ${unit.boatName}<br/>
-          <span style="color:#a3a3a3">${unit.fisherman}</span><br/>
-          <div>GPS: <strong>${unit.gpsValid ? "CURRENT FIX" : "STORED FALLBACK"}</strong> (${formatRelativeAge(unit.lastFixTs, nowMs)})</div>
+          <strong style="color:${color}">${escapeHtml(unit.id)}</strong> — ${escapeHtml(unit.boatName)}<br/>
+          <span style="color:#a3a3a3">${escapeHtml(unit.fisherman)}</span><br/>
+          <div>GPS: <strong>${unit.gpsValid ? "CURRENT FIX" : "STORED FALLBACK"}</strong> (${unit.lastFixTs?new Date(unit.lastFixTs).toISOString():"Unknown fix time"})</div>
           <div>Coords: <code>${lat.toFixed(5)}°N, ${lon.toFixed(5)}°E</code></div>
           <div>Nearest Shore: <strong>${formatDistance(nearest.haversine.distanceM)}</strong> @ ${Math.round(nearest.bearingDeg)}°</div>
-          <div>Bat: ${unit.batteryV.toFixed(2)}V (${unit.batteryPct}%) • RSSI: ${unit.rssiDbm} dBm</div>
-        </div>`,
-        { className: "sg-leaflet-popup" }
-      );
-      marker.addTo(group);
+          <div>Bat: ${unit.batteryReported===false?"Unavailable":unit.batteryV.toFixed(2)+"V ("+unit.batteryPct+"%)"} • RSSI: ${unit.rssiDbm} dBm</div>
+        </div>`;
+      if (marker.getPopup()) marker.setPopupContent(popup); else marker.bindPopup(popup,{className:"sg-leaflet-popup"});
     }
   }, [
     units,
@@ -334,23 +296,28 @@ export default function LeafletShoreMapInner({
     selectedActiveLat,
     selectedActiveLon,
     showTrails,
-    nowMs,
     onSelectUnit,
   ]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (follow && map && selectedUnit?.gpsValid && !map.getCenter().equals([selectedActiveLat,selectedActiveLon])) map.panTo([selectedActiveLat,selectedActiveLon],{animate:true,duration:0.35});
+  }, [follow, selectedUnit?.gpsValid, selectedActiveLat, selectedActiveLon]);
+
   const focusSelected = () => {
     const map = mapRef.current;
-    if (!map || !selectedUnit) return;
+    if (!map || !selectedUnit || selectedUnit.positionFlag === "NO_FIX") return;
     map.setView([selectedActiveLat, selectedActiveLon], Math.max(map.getZoom(), 13), {
       animate: true,
     });
   };
 
   const fitFleetBounds = () => {
+    setFollow(false);
     const map = mapRef.current;
     if (!map) return;
     const pts: [number, number][] = [
-      ...units.map(
+      ...units.filter(u=>u.positionFlag !== "NO_FIX").map(
         (u) =>
           [
             u.gpsValid ? u.lat : u.storedLat,
@@ -365,200 +332,17 @@ export default function LeafletShoreMapInner({
   };
 
   return (
-    <div className="relative">
-      <div className="nest-ambient-crimson" />
-      <div className="nest-window-outer">
-        <div className="nest-window-shell flex flex-col">
-          {/* Top Window Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-[#1a1a1a]">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#22c55e] animate-pulse" />
-              <span className="text-sm font-semibold text-white">
-                Leaflet / OpenStreetMap Shore Sector
-              </span>
-              <span className="hidden sm:inline-block nest-mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/70">
-                Muttathara – Vizhinjam Coast
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex items-center rounded-full border border-white/15 bg-black/50 p-0.5">
-                {(
-                  [
-                    { id: "OSM_DARK", label: "OSM Dark" },
-                    { id: "OSM_LIGHT", label: "OSM Light" },
-                    { id: "OFFLINE_VECTOR", label: "Offline Vector" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setLayerMode(opt.id)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] nest-mono transition-colors flex items-center gap-1 ${
-                      layerMode === opt.id
-                        ? "bg-white text-[#050303] font-semibold"
-                        : "text-white/60 hover:text-white"
-                    }`}
-                  >
-                    {opt.id === "OSM_DARK" && <Layers className="w-3 h-3" />}
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowRangeRings((v) => !v)}
-                className={`px-2.5 py-1 rounded-full text-[11px] nest-mono border transition-colors flex items-center gap-1 ${
-                  showRangeRings
-                    ? "bg-[#ea2845]/20 text-[#f47a87] border-[#ea2845]/45"
-                    : "bg-black/40 text-white/60 border-white/15 hover:text-white"
-                }`}
-              >
-                <Radio className="w-3 h-3" />
-                Rings
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowTrails((v) => !v)}
-                className={`px-2.5 py-1 rounded-full text-[11px] nest-mono border transition-colors ${
-                  showTrails
-                    ? "bg-[#ea2845]/20 text-[#f47a87] border-[#ea2845]/45"
-                    : "bg-black/40 text-white/60 border-white/15 hover:text-white"
-                }`}
-              >
-                Trails
-              </button>
-
-              <button
-                type="button"
-                onClick={focusSelected}
-                className="px-2.5 py-1 rounded-full text-[11px] nest-mono border border-white/15 bg-black/40 text-white/80 hover:text-white flex items-center gap-1"
-              >
-                <Crosshair className="w-3 h-3" />
-                Center
-              </button>
-
-              <button
-                type="button"
-                onClick={fitFleetBounds}
-                className="px-2.5 py-1 rounded-full text-[11px] nest-mono border border-white/15 bg-black/40 text-white/80 hover:text-white flex items-center gap-1"
-              >
-                <Maximize2 className="w-3 h-3" />
-                Fit
-              </button>
-            </div>
-          </div>
-
-          {/* Map Viewport */}
-          <div
-            className={`relative w-full h-[460px] md:h-[520px] ${
-              layerMode === "OSM_DARK" ? "sg-osm-dark" : ""
-            }`}
-          >
-            <div ref={mapElRef} className="w-full h-full z-10" />
-
-            {tileWarning && layerMode !== "OFFLINE_VECTOR" && (
-              <div className="absolute top-3 left-14 z-[450] bg-[#141213]/95 border border-[#f59e0b]/50 text-[#fbbf24] px-3 py-1.5 rounded-full text-xs flex items-center gap-2 shadow-lg">
-                <span>OSM tiles unreachable — coastline vector overlay active.</span>
-                <button
-                  type="button"
-                  onClick={() => setLayerMode("OFFLINE_VECTOR")}
-                  className="underline font-semibold"
-                >
-                  Offline Vector
-                </button>
-              </div>
-            )}
-
-            <div className="absolute bottom-3 left-3 z-[450] pointer-events-none bg-[#0b0b0b]/90 backdrop-blur border border-white/15 rounded-full px-3.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1 max-w-[92%]">
-              <span className="flex items-center gap-1.5 text-white">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#22c55e]" />
-                Live GPS
-              </span>
-              <span className="flex items-center gap-1.5 text-white">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#f59e0b]" />
-                Stored Fix / Immobility
-              </span>
-              <span className="flex items-center gap-1.5 text-white">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ea2845]" />
-                Manual SOS / Fall
-              </span>
-              <span className="flex items-center gap-1.5 text-white/60">
-                <MapPin className="w-3 h-3 text-[#ea2845]" />
-                Rings: Phase 1 ref (sea trials pending)
-              </span>
-            </div>
-          </div>
-
-          {/* Selected Node Telemetry Footer */}
-          {selectedUnit && selectedNearestShore && (
-            <div className="px-4 py-3.5 border-t border-white/10 bg-[#181818] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  Selected Node
-                </div>
-                <div className="font-semibold text-white mt-0.5">
-                  {selectedUnit.id}{" "}
-                  <span className="text-white/60 font-normal">
-                    ({selectedUnit.boatName})
-                  </span>
-                </div>
-              </div>
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  Position ({selectedUnit.positionFlag === "CURRENT_FIX" ? "CURRENT" : "STORED"})
-                </div>
-                <div className="nest-mono text-white mt-0.5">
-                  {selectedActiveLat.toFixed(4)}°N, {selectedActiveLon.toFixed(4)}°E
-                </div>
-              </div>
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  Nearest Coastline
-                </div>
-                <div className="text-[#22c55e] font-semibold mt-0.5 flex items-center gap-1">
-                  <Compass className="w-3.5 h-3.5" />
-                  {formatDistance(selectedNearestShore.haversine.distanceM)} @{" "}
-                  {Math.round(selectedNearestShore.bearingDeg)}°{" "}
-                  {formatCompassCardinal(selectedNearestShore.bearingDeg)}
-                </div>
-              </div>
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  GPS Fix Age
-                </div>
-                <div
-                  className={`font-medium mt-0.5 ${
-                    selectedUnit.gpsValid ? "text-[#22c55e]" : "text-[#f59e0b]"
-                  }`}
-                >
-                  {selectedUnit.gpsValid
-                    ? `Live (${formatRelativeAge(selectedUnit.lastFixTs, nowMs)})`
-                    : `Stale • Stored ${formatRelativeAge(selectedUnit.lastFixTs, nowMs)}`}
-                </div>
-              </div>
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  LoRa (SX1278)
-                </div>
-                <div className="nest-mono text-white mt-0.5">
-                  {selectedUnit.rssiDbm} dBm / SNR {selectedUnit.snrDb.toFixed(1)} dB
-                </div>
-              </div>
-              <div>
-                <div className="nest-mono text-[10px] uppercase text-white/50">
-                  Battery
-                </div>
-                <div className="nest-mono text-white mt-0.5">
-                  {selectedUnit.batteryV.toFixed(2)}V ({selectedUnit.batteryPct}%)
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+    <section className="marine-map vision-map">
+      <header className="marine-map-header"><div><p>MARITIME COMMAND / 01</p><h2>Ocean intelligence</h2><span>Muttathara – Vizhinjam · Geographic tracking</span></div><button onClick={fitFleetBounds} title="Fit fleet"><Maximize2 size={17}/> Fit fleet</button></header>
+      <div className={`marine-viewport ${layerMode==="OSM_DARK"?"sg-osm-dark":""}`}>
+        <div ref={mapElRef} className="w-full h-full z-10"/>
+        <div className="vision-hud"><span className="vision-hud-dot"/> FLEET TELEMETRY <strong>{units.filter(u=>u.positionFlag==="CURRENT_FIX").length}/{units.length} GPS FIX</strong><small>{units.filter(u=>u.alertType!=="NONE").length} reported alerts · prototype</small></div><div className="marine-tools"><div className="marine-segment">{([{id:"OSM_LIGHT",label:"Vision"},{id:"OSM_DARK",label:"Command"}] as const).map(opt=><button key={opt.id} aria-pressed={layerMode===opt.id} onClick={()=>setLayerMode(opt.id)}>{opt.label}</button>)}</div><button aria-label="Center selected vessel" onClick={focusSelected}><Crosshair size={19}/></button><button aria-pressed={offline} onClick={()=>setOffline(v=>!v)}>Offline</button><button aria-pressed={follow} disabled={!selectedUnit?.gpsValid} onClick={()=>setFollow(v=>!v)}>Follow</button><button aria-pressed={showRangeRings} onClick={()=>setShowRangeRings(v=>!v)}><Radio size={17}/> Radar</button><button aria-pressed={showTrails} onClick={()=>setShowTrails(v=>!v)}>Trails</button></div>
+        
+        {offline&&<div className="marine-warning">Offline schematic · approximate coast only · not for navigation</div>}<div className="marine-legend"><span><i style={{background:"#0071e3"}}/> GPS fix</span><span><i style={{background:"#f59e0b"}}/> Stored / immobility</span><span><i style={{background:"#ea2845"}}/> Emergency</span></div>
       </div>
-    </div>
+      {selectedUnit && <div className="marine-inspector"><div><small>SELECTED VESSEL</small><strong>{selectedUnit.boatName}</strong><span>{selectedUnit.id}</span></div><div><small>POSITION · {selectedUnit.positionFlag}</small><strong>{selectedUnit.positionFlag === "NO_FIX" ? "No GPS fix" : selectedActiveLat.toFixed(5)+"° N, "+selectedActiveLon.toFixed(5)+"° E"}</strong><span>{selectedUnit.lastFixTs ? formatRelativeAge(selectedUnit.lastFixTs,nowMs) : "Fix time unknown"}</span></div><div><small>NEAREST SHORE</small><strong>{selectedNearestShore?formatDistance(selectedNearestShore.haversine.distanceM):"Unavailable"}</strong><span>{selectedNearestShore?Math.round(selectedNearestShore.bearingDeg)+"° "+formatCompassCardinal(selectedNearestShore.bearingDeg):"No GPS fix"}</span></div><div><small>BATTERY</small><strong>{selectedUnit.batteryReported===false?"Unavailable":selectedUnit.batteryPct+"%"}</strong><span>{selectedUnit.rssiDbm} dBm signal</span></div></div>}
+      {selectedUnit && <div className="marine-inspector"><div><small>GPS SATELLITES</small><strong>{selectedUnit.satellites ?? "—"}</strong><span>Reported count</span></div><div><small>HDOP</small><strong>{selectedUnit.hdop?.toFixed(1) ?? "—"}</strong><span>Geometry, not accuracy in metres</span></div><div><small>SPEED OVER GROUND</small><strong>{selectedUnit.gpsValid && selectedUnit.speedReported !== false ? selectedUnit.speedKnots.toFixed(1)+" kn" : "—"}</strong></div><div><small>COURSE OVER GROUND</small><strong>{selectedUnit.gpsValid && selectedUnit.courseReported !== false ? Math.round(selectedUnit.headingDeg)+"°" : "—"}</strong><span>Not compass heading</span></div></div>}
+      {showRangeRings && <p className="marine-note">Radar rings show geographic reference distances only, not verified radio coverage.</p>}
+    </section>
   );
 }

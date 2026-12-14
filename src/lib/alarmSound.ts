@@ -4,7 +4,7 @@ let audioCtx: AudioContext | null = null;
  * Plays a short maritime distress tone sequence via Web Audio API.
  * Safe no-op if the browser blocks AudioContext before user interaction.
  */
-export function playEmergencyTone(kind: "SOS_MANUAL" | "FALL_DETECTED" | "IMMOBILITY"): void {
+export function playEmergencyTone(kind: "SOS_MANUAL" | "BOAT_DAMAGE_SUSPECTED" | "IMMOBILITY"): void {
   if (typeof window === "undefined") return;
   try {
     const Ctx =
@@ -21,7 +21,7 @@ export function playEmergencyTone(kind: "SOS_MANUAL" | "FALL_DETECTED" | "IMMOBI
     }
 
     const now = audioCtx.currentTime;
-    const baseFreq = kind === "SOS_MANUAL" ? 880 : kind === "FALL_DETECTED" ? 740 : 620;
+    const baseFreq = kind === "SOS_MANUAL" ? 880 : kind === "BOAT_DAMAGE_SUSPECTED" ? 740 : 620;
     const pulses = kind === "SOS_MANUAL" ? [0, 0.18, 0.36] : [0, 0.22];
 
     for (const offset of pulses) {

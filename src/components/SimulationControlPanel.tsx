@@ -193,7 +193,7 @@ export function SimulationControlPanel({
               Multi-ESP32 Telemetry &amp; Distress Simulation Bench
             </h2>
             <p className="nest-mono text-xs text-white/75 max-w-2xl">
-              Trigger manual SOS, fall impact, prolonged immobility, or GPS loss events through the Raspberry Pi Node.js backend, or bridge a physical Shore ESP32 over serial.
+              Trigger manual SOS, suspected boat damage, prolonged immobility, or GPS loss events through the Raspberry Pi Node.js backend, or bridge a physical Shore ESP32 over serial.
             </p>
           </div>
 
@@ -247,11 +247,11 @@ export function SimulationControlPanel({
 
             <button
               type="button"
-              onClick={() => selectedUnit && onTriggerAlert(selectedUnit.id, "FALL_DETECTED")}
+              onClick={() => selectedUnit && onTriggerAlert(selectedUnit.id, "BOAT_DAMAGE_SUSPECTED")}
               className="nest-btn nest-btn-dark px-3.5 py-2.5 text-xs"
             >
               <AlertTriangle className="w-3.5 h-3.5 text-[#ea2845]" />
-              Trigger Fall
+              Simulate Boat Damage
             </button>
 
             <button
@@ -395,7 +395,7 @@ export function SimulationControlPanel({
                 <button
                   type="button"
                   onClick={() =>
-                    setRawPacketInput("SG-NODE-05,8.4310,76.8890,FALL,CUR,118,3.79,-85")
+                    setRawPacketInput("SG-NODE-05,8.4310,76.8890,BOAT_DAMAGE_SUSPECTED,CUR,118,3.79,-85")
                   }
                   className="nest-mono text-[11px] text-[#f47a87] hover:underline"
                 >
