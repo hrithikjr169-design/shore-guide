@@ -46,7 +46,7 @@ type ActiveTab = "SAFETY" | "MAP" | "SIMULATOR" | "HARDWARE" | "OVERVIEW";
 
 const SSR_BASELINE_TS = 1791900000000;
 
-export function ShoreGuideApp() {
+export function ShoreGuideApp({access="station"}:{access?:"guest"|"operator"|"station"}) {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   useEffect(() => {
     const saved = localStorage.getItem("shore-theme");
@@ -59,7 +59,7 @@ export function ShoreGuideApp() {
   const [controllerStatus, setControllerStatus] =
     useState<PiControllerStatus | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
-  const [browserDemo,setBrowserDemo]=useState(false);
+  const [browserDemo,setBrowserDemo]=useState(access==="guest");
   const browserDemoRef=useRef<PiStateSnapshot|null>(null);
 
   const [selectedUnitId, setSelectedUnitId] = useState<string>("SG-NODE-01");
@@ -116,6 +116,10 @@ export function ShoreGuideApp() {
       setNowMs(Date.now());
     }, 1000);
 
+    if(access==="guest"){
+      browserDemoRef.current=browserDemoSnapshot();setBrowserDemo(true);applySnapshot(browserDemoRef.current,false);
+      return ()=>window.clearInterval(clock);
+    }
     let es: EventSource | null = null;
     let initialLoaded = false;
     let latestSnapshot = 0;
@@ -129,9 +133,7 @@ export function ShoreGuideApp() {
 
     const readState=async()=>{
       const res=await fetch("/api/state",{cache:"no-store"});
-      if(res.status===401 && !disposed && !initialLoaded){
-        browserDemoRef.current=browserDemoSnapshot();setBrowserDemo(true);applySnapshot(browserDemoRef.current,false);initialLoaded=true;es?.close();
-      }
+      if(res.status===401 && !disposed && access==="operator"){es?.close();window.location.replace("/login");return null;}
       return res.ok ? res.json() : null;
     };
     readState()
@@ -168,7 +170,7 @@ export function ShoreGuideApp() {
       window.clearInterval(clock);
       es?.close();
     };
-  }, [applySnapshot]);
+  }, [applySnapshot,access]);
 
   useEffect(()=>{if(!browserDemo)return;const t=window.setInterval(()=>{const prev=browserDemoRef.current;if(!prev||!prev.controller.autoDriftEnabled)return;const next=browserDemoCommand(prev,{type:"DEMO_TICK"});browserDemoRef.current=next;applySnapshot(next,true);},3000);return()=>window.clearInterval(t);},[browserDemo,applySnapshot]);
   const sendSimCommand = async (payload: Record<string, unknown>) => {
@@ -241,6 +243,13 @@ export function ShoreGuideApp() {
     }
   };
 
+  const [exitBusy,setExitBusy]=useState(false);
+  const [exitError,setExitError]=useState("");
+  async function exitWorkspace(){
+    if(access!=="operator"){window.location.assign("/login");return;}
+    setExitBusy(true);setExitError("");
+    try{const r=await fetch("/api/auth/session",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!r.ok)throw Error();window.location.assign("/login");}catch{setExitError("Sign-out failed. Please try again.");setExitBusy(false);}
+  }
   const activeAlerts = useMemo(
     () => alerts.filter((a) => a.status !== "RESCUED"),
     [alerts]
@@ -296,7 +305,7 @@ export function ShoreGuideApp() {
             <div className="flex items-center gap-2.5">
               <Siren className="w-4 h-4 animate-bounce shrink-0" />
               <span className="nest-mono font-bold">
-                ACTIVE EMERGENCY ({activeAlerts.length}):
+                {controllerStatus?.mode==="LIVE"?"ACTIVE EMERGENCY":"SIMULATED EMERGENCY"} ({activeAlerts.length}):
               </span>
               <span className="font-medium">
                 {activeAlerts[0].deviceId} ({activeAlerts[0].boatName}) —{" "}
@@ -329,7 +338,8 @@ export function ShoreGuideApp() {
         </div>
       )}
 
-      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">{browserDemo ? "Browser demo · Simulated data only" : controllerStatus?.mode === "LIVE" ? "Live shore station" : controllerStatus?.mode === "DEMO" ? "Demo · Simulated data" : "Connecting to station"}</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
+      <header className="apple-top"><a href="/" className="apple-brand"><Radio size={23}/> Shore Guide</a><span className="apple-preview">{browserDemo ? "Browser demo · Simulated data only" : controllerStatus?.mode === "LIVE" ? "Live shore station" : controllerStatus?.mode === "DEMO" ? (access==="operator"?"Operator demo · Simulated data":"Demo · Simulated data") : "Connecting to station"}</span><button className="premium-theme-toggle" onClick={()=>{const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("shore-theme",next);}}>{theme==="light"?"☾ Dark":"☀ Light"}</button></header>
+      {access!=="station"&&<div className="flex items-center justify-between gap-3 px-4 py-2 text-xs bg-slate-900 text-slate-100"><span>{access==="guest"?"Guest session · No live data or server writes":"Operator session · Cloud research demo, not live monitoring"}</span><button type="button" className="rounded-lg border border-slate-500 px-3 py-1.5" onClick={()=>void exitWorkspace()} disabled={exitBusy}>{access==="guest"?"Operator sign in":exitBusy?"Signing out…":"Sign out"}</button>{exitError&&<span role="alert">{exitError}</span>}</div>}
       <div className="apple-layout">
       <aside className="apple-sidebar"><div className="apple-side-label">WORKSPACE</div>{([{id:"MAP",label:"Fleet monitor",icon:MapIcon},{id:"SAFETY",label:"Safety intelligence",icon:ShieldAlert},{id:"SIMULATOR",label:"Navigation",icon:Compass},{id:"HARDWARE",label:"Hardware",icon:Cpu},{id:"OVERVIEW",label:"About project",icon:Info}] as const).map(tab=><button key={tab.id} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}><tab.icon size={19}/>{tab.label}</button>)}<div className="apple-side-label">PREFERENCES</div><button onClick={()=>setSoundEnabled(v=>!v)}>{soundEnabled?<Volume2 size={19}/>:<VolumeX size={19}/>} {soundEnabled?"Audio enabled":"Audio muted"}</button><a href="/">Product overview</a></aside>
       {/* Main Content Workspace */}

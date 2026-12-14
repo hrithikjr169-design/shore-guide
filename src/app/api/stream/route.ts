@@ -31,6 +31,7 @@ export async function GET(request: Request) {
 
       const heartbeat = setInterval(() => {
         try {
+          if(cloudDemo&&requireCloudOperator(request)){cleanup?.();controller.close();return;}
           controller.enqueue(encoder.encode(`: keepalive\n\n`));
         } catch {
           clearInterval(heartbeat);
